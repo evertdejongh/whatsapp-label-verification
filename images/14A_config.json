@@ -1,0 +1,49 @@
+{
+  "layout_agnostic": true,
+  "extract_fields": {
+    "PUC": null,
+    "GGN": "the 13-digit GGN number printed on the label",
+    "Pack": null,
+    "InventoryCode": "the value printed next to the 'Inv Code'/'Inv. Code' heading",
+    "Brand": "the value printed next to the 'Brand/Mark' heading",
+    "BerrySize": "the value printed next to the 'Berry Size' heading"
+  },
+  "field_checks": [
+    {
+      "field": "GGN",
+      "name": "GGN",
+      "expected_pattern": "\\b\\d{13}\\b"
+    },
+    {
+      "field": "Pack",
+      "name": "Allowed Pack code",
+      "expected_pattern": "^A05D$"
+    },
+    {
+      "field": "InventoryCode",
+      "name": "Allowed Inventory code",
+      "expected_pattern": "^(CP|P5|P8)$"
+    },
+    {
+      "field": "Brand",
+      "name": "Allowed Brand",
+      "expected_pattern": "^BLACK$"
+    },
+    {
+      "field": "BerrySize",
+      "name": "Allowed Berry Size",
+      "expected_pattern": "^(XL|XXL)$"
+    }
+  ],
+  "lookup_rules": [
+    {
+      "name": "PUC / GGN cross-check",
+      "table": "whatsapp-puc",
+      "key": {
+        "PUC": "field:PUC"
+      },
+      "compare_attribute": "GGN",
+      "compare_zone": "GGN"
+    }
+  ]
+}
