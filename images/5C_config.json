@@ -4,9 +4,40 @@
     "Variety": "the value printed next to the 'Sorte' heading",
     "PUC": null,
     "GGN": "the 13-digit GGN number printed on the label",
-    "VarietyGroup": "the produce variety group text printed at the top of the label (e.g. 'Tafeltrauben Hell, kernlos' or 'Tafeltrauben Dunkel, kernlos')",
+    "Pack": null,
+    "InventoryCode": "the value printed next to the 'Inv Code' heading",
+    "Brand": "the value printed next to the 'Brand/Mark' heading",
+    "BerrySize": "the value printed next to the 'Berry Size' heading",
+    "VarietyGroupLine": "the pre-printed variety group / commodity name shown in English AND German on the label (e.g. 'White Seedless' and 'Trauben Hell Kernlos'), whether on two stacked lines near the top of the label or combined on one line beneath 'Variety/Sorte' -- transcribe both language versions exactly as printed",
     "Barcode": "the number printed directly below the barcode graphic"
   },
+  "field_checks": [
+    {
+      "field": "GGN",
+      "name": "GGN",
+      "expected_pattern": "\\b\\d{13}\\b"
+    },
+    {
+      "field": "Pack",
+      "name": "Allowed Pack code",
+      "expected_pattern": "^B04E$"
+    },
+    {
+      "field": "InventoryCode",
+      "name": "Allowed Inventory code",
+      "expected_pattern": "^BA$"
+    },
+    {
+      "field": "Brand",
+      "name": "Allowed Brand",
+      "expected_pattern": "^BLACK$"
+    },
+    {
+      "field": "BerrySize",
+      "name": "Allowed Berry Size",
+      "expected_pattern": "^(L|XL)$"
+    }
+  ],
   "lookup_rules": [
     {
       "name": "PUC / GGN cross-check",
@@ -29,35 +60,39 @@
   ],
   "full_label_checks": [
     {
-      "name": "Origin statement",
+      "name": "Origin statement (English)",
+      "pattern": "ORIGIN\\s*:?\\s*SOUTH\\s+AFRICA"
+    },
+    {
+      "name": "Origin statement (German)",
       "pattern": "URSPRUNG\\s*:?\\s*S.DAFRIKA"
     },
     {
-      "name": "Packed for address",
-      "pattern": "ABGEPACKT\\s+F.R\\s*:?\\s*DOLE\\s+EUROPE\\s+GMBH\\s*[|/7I]?\\s*STADTDEICH\\s*7\\s*[|,.I]?\\s*D-?\\s*20097\\s+HAMBURG\\s*[|,.I-]?\\s*GERMANY\\s*[-,.]?\\s*GLN\\s*:?\\s*4014071000001"
+      "name": "Imported by address",
+      "pattern": "IMPORTED\\s+BY\\s*:?\\s*DOLE\\s+EUROPE\\s+GMBH.{0,5}STADTDEICH\\s*7.{0,5}20097\\s+HAMBURG.{0,5}GERMANY.{0,10}GLN\\s*:?\\s*4014071000001"
     },
     {
-      "name": "Net weight",
-      "pattern": "NETTOGEWICHT\\s*:?\\s*650\\s*G"
+      "name": "Exported by address",
+      "pattern": "DOLE\\s+SOUTH\\s+AFRICA\\s*\\(PTY\\)\\s*LTD\\s*,?\\s*26\\s+BELLA\\s+ROSA\\s+STREET\\s*,?\\s*[D0].{0,2}URBAN\\s+SQUARE\\s*,?\\s*CAPE\\s+TOWN\\s*7530"
     }
   ],
   "color_tag_checks": [
     {
-      "name": "Variety Group text matches variety",
+      "name": "Variety group printed (English)",
       "variety_group_source": "result:variety.VarietyGroupCode",
-      "field": "VarietyGroup",
+      "field": "VarietyGroupLine",
       "tag_by_variety_group": {
-        "WS": "Tafeltrauben Hell, kernlos",
-        "RS": "Tafeltrauben Dunkel, kernlos"
+        "WS": "WHITE SEEDLESS",
+        "RS": "RED SEEDLESS"
       }
     },
     {
-      "name": "Barcode matches variety",
+      "name": "Variety group printed (German)",
       "variety_group_source": "result:variety.VarietyGroupCode",
-      "field": "Barcode",
+      "field": "VarietyGroupLine",
       "tag_by_variety_group": {
-        "WS": "2009010365749",
-        "RS": "2009010243450"
+        "WS": "TRAUBEN HELL KERNLOS",
+        "RS": "TRAUBEN ROT KERNLOS"
       }
     }
   ],
