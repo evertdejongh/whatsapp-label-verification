@@ -77,11 +77,6 @@ SPEC_ROWS = [
     "pdf_url": "https://dl.d6.co.za/attachments/cf_69660e32e2079144671835/14a_ISRAEL_10x500gclamshellpunnetGenericlabel_2026_V1-1.pdf"
   },
   {
-    "spec_code": "14B",
-    "description": "ISRAEL | 10x500g Clamshell Punnet Dole Label | 2026 | V1.0",
-    "pdf_url": "https://dl.d6.co.za/attachments/cf_6932db1171d31249189847/14b_ISRAEL_10x500gclamshellpunnetDolelabel_2026_V1-0.pdf"
-  },
-  {
     "spec_code": "14C",
     "description": "ISRAEL | 4.5kg Sliderbags | 2026 | V1.2",
     "pdf_url": "https://dl.d6.co.za/attachments/cf_6965f6785146f065347149/14c_ISRAEL_4.5kgsliderbags_2026_V1-2.pdf"
