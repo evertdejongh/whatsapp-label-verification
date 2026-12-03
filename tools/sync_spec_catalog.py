@@ -28,267 +28,267 @@ TABLE_NAME = "whatsapp-spec-catalog"
 SPEC_ROWS = [
   {
     "spec_code": "1A",
-    "description": "1a_DOLE_4.5 kg - Dole & Primore carton",
+    "description": "1a DOLE 4.5 kg - Dole & Primore carton",
     "pdf_url": ""
   },
   {
     "spec_code": "1B",
-    "description": "1b_DOLE_10x 500g clamshell punnets - Dole or Generic punnet label & No label",
+    "description": "1b DOLE 10x 500g clamshell punnets - Dole or Generic punnet label & No label",
     "pdf_url": ""
   },
   {
     "spec_code": "1C",
-    "description": "1c_DOLE FRANCE_10x 500g clamshell punnets - Generic (ALDI) punnet label",
+    "description": "1c DOLE FRANCE 10x 500g clamshell punnets - Generic (ALDI) punnet label",
     "pdf_url": ""
   },
   {
     "spec_code": "1D",
-    "description": "1d_DOLE ITALY_10 x 500 g clamshell - Dole Italy label",
+    "description": "1d DOLE ITALY 10 x 500 g clamshell - Dole Italy label",
     "pdf_url": ""
   },
   {
     "spec_code": "1E",
-    "description": "1e_DOLE_11 x 500 g heat seal punnets",
+    "description": "1e DOLE 11 x 500 g heat seal punnets",
     "pdf_url": ""
   },
   {
     "spec_code": "3A",
-    "description": "3a_AMFresh Iberia_3 lbs (1.5 kg) clamshell punnets - no label",
+    "description": "3a AMFresh Iberia 3 lbs (1.5 kg) clamshell punnets - no label",
     "pdf_url": ""
   },
   {
     "spec_code": "4A",
-    "description": "4a_DOLE IE_11 x 500g Heat seal  Punnets",
+    "description": "4a DOLE IE 11 x 500g Heat seal  Punnets",
     "pdf_url": ""
   },
   {
     "spec_code": "5C",
-    "description": "5c_DEG_6x650g ALDI ziplock bags",
+    "description": "5c DEG 6x650g ALDI ziplock bags",
     "pdf_url": ""
   },
   {
     "spec_code": "5D",
-    "description": "5d_DEG_10 x 500g clamshell punnets - ALDI  underside label",
+    "description": "5d DEG 10 x 500g clamshell punnets - ALDI  underside label",
     "pdf_url": ""
   },
   {
     "spec_code": "6A",
-    "description": "6a_GRAPES DIRECT & GLOBAL PACIFIC (& RICHARD HOCHFELD)_11 x 500g Heat seal punnets",
+    "description": "6a GRAPES DIRECT & GLOBAL PACIFIC (& RICHARD HOCHFELD) 11 x 500g Heat seal punnets",
     "pdf_url": ""
   },
   {
     "spec_code": "6B",
-    "description": "6b_GRAPES DIRECT _11 x 500g Heat seal punnets",
+    "description": "6b GRAPES DIRECT  11 x 500g Heat seal punnets",
     "pdf_url": ""
   },
   {
     "spec_code": "6C",
-    "description": "6c_GRAPES DIRECT & GLOBAL PACIFIC_11 x 400g Heat seal punnets - Sable Seedless",
+    "description": "6c GRAPES DIRECT & GLOBAL PACIFIC 11 x 400g Heat seal punnets - Sable Seedless",
     "pdf_url": ""
   },
   {
     "spec_code": "7A",
-    "description": "7a_EVEREST FRESH_4.5 kg carton - paper bags - WS & RS seedless",
+    "description": "7a EVEREST FRESH 4.5 kg carton - paper bags - WS & RS seedless",
     "pdf_url": ""
   },
   {
     "spec_code": "7B",
-    "description": "7b_EVEREST FRESH_10 x 500 g clamshell punnets, mixed varieties (RX), no label",
+    "description": "7b EVEREST FRESH 10 x 500 g clamshell punnets, mixed varieties (RX), no label",
     "pdf_url": ""
   },
   {
     "spec_code": "8A",
-    "description": "8a_EDEKA_10 x 500g clamshell punnets - Güt & Gunstig label",
+    "description": "8a EDEKA 10 x 500g clamshell punnets - Güt & Gunstig label",
     "pdf_url": ""
   },
   {
     "spec_code": "8B",
-    "description": "8b_EDEKA_4.5 kg Black carton - Herzstűcke paper bag",
+    "description": "8b EDEKA 4.5 kg Black carton - Herzstűcke paper bag",
     "pdf_url": ""
   },
   {
     "spec_code": "8C",
-    "description": "8c_EDEKA_4.5 kg carton - CSS, ALI, TIM & RS varieties paper bag",
+    "description": "8c EDEKA 4.5 kg carton - CSS, ALI, TIM & RS varieties paper bag",
     "pdf_url": ""
   },
   {
     "spec_code": "8D",
-    "description": "8d_EDEKA_10 x 500g clamshell punnets - Netto Markttag label",
+    "description": "8d EDEKA 10 x 500g clamshell punnets - Netto Markttag label",
     "pdf_url": ""
   },
   {
     "spec_code": "8E",
-    "description": "8e_EDEKA_10 x 500g clamshell punnets - Trauben Mix label",
+    "description": "8e EDEKA 10 x 500g clamshell punnets - Trauben Mix label",
     "pdf_url": ""
   },
   {
     "spec_code": "8F",
-    "description": "8f_EDEKA_11x400g heatseal punnets  - Sable Seedless",
+    "description": "8f EDEKA 11x400g heatseal punnets  - Sable Seedless",
     "pdf_url": ""
   },
   {
     "spec_code": "8G",
-    "description": "8g_EDEKA_7 x 650 g ziplock - Herzstűcke",
+    "description": "8g EDEKA 7 x 650 g ziplock - Herzstűcke",
     "pdf_url": ""
   },
   {
     "spec_code": "9A",
-    "description": "9a_DEG_4.5 kg carton - generic paper bag",
+    "description": "9a DEG 4.5 kg carton - generic paper bag",
     "pdf_url": ""
   },
   {
     "spec_code": "9B",
-    "description": "9b_DEG_10 x 500g clamshell punnets - LIDL labels",
+    "description": "9b DEG 10 x 500g clamshell punnets - LIDL labels",
     "pdf_url": ""
   },
   {
     "spec_code": "9C",
-    "description": "9c_DEG_10 x 500g clamshell punnets - Dole labels",
+    "description": "9c DEG 10 x 500g clamshell punnets - Dole labels",
     "pdf_url": ""
   },
   {
     "spec_code": "9D",
-    "description": "9d_DEG_10 x 400g heatseal punnets - Sable Seedless",
+    "description": "9d DEG 10 x 400g heatseal punnets - Sable Seedless",
     "pdf_url": ""
   },
   {
     "spec_code": "10A",
-    "description": "10a_BAMA_10 x 500g clamshell punnets - Bendit label",
+    "description": "10a BAMA 10 x 500g clamshell punnets - Bendit label",
     "pdf_url": ""
   },
   {
     "spec_code": "10B",
-    "description": "10b_BAMA_10 x 500g clamshell punnets - Cevita label",
+    "description": "10b BAMA 10 x 500g clamshell punnets - Cevita label",
     "pdf_url": ""
   },
   {
     "spec_code": "12A",
-    "description": "12a_USA_6 x 1.36 kg (3 lb) clamshell punnets - Fresh label & sleeve",
+    "description": "12a USA 6 x 1.36 kg (3 lb) clamshell punnets - Fresh label & sleeve",
     "pdf_url": ""
   },
   {
     "spec_code": "12B",
-    "description": "12b_USA_6 x 1.36kg (3 lb) clamshell punnets - double sided variety labels",
+    "description": "12b USA 6 x 1.36kg (3 lb) clamshell punnets - double sided variety labels",
     "pdf_url": ""
   },
   {
     "spec_code": "13A",
-    "description": "13a_DEG_10 x 500g Clamshell punnets - Markise label",
+    "description": "13a DEG 10 x 500g Clamshell punnets - Markise label",
     "pdf_url": ""
   },
   {
     "spec_code": "13B",
-    "description": "13b_DEG_4.5 kg Black carton -  Beste Wahl paper bag",
+    "description": "13b DEG 4.5 kg Black carton -  Beste Wahl paper bag",
     "pdf_url": ""
   },
   {
     "spec_code": "13C",
-    "description": "13c_DEG_10 x 500g Clamshell punnets -JA! label",
+    "description": "13c DEG 10 x 500g Clamshell punnets -JA! label",
     "pdf_url": ""
   },
   {
     "spec_code": "13D",
-    "description": "13d_DEG_10 x 500g clamshell punnets - Beste Wahl Mix label",
+    "description": "13d DEG 10 x 500g clamshell punnets - Beste Wahl Mix label",
     "pdf_url": ""
   },
   {
     "spec_code": "14A",
-    "description": "14a_ISRAEL_10 x 500g clamshell punnets - Generic / Dole / Primore label",
+    "description": "14a ISRAEL 10 x 500g clamshell punnets - Generic / Dole / Primore label",
     "pdf_url": ""
   },
   {
     "spec_code": "14B",
-    "description": "14b_ISRAEL_4.5 kg sliderbags",
+    "description": "14b ISRAEL 4.5 kg sliderbags",
     "pdf_url": ""
   },
   {
     "spec_code": "15A",
-    "description": "15a_RUSSIA_4.5 kg carton",
+    "description": "15a RUSSIA 4.5 kg carton",
     "pdf_url": ""
   },
   {
     "spec_code": "15B",
-    "description": "15b_RUSSIA_10x500g clamshell punnets - RVI label",
+    "description": "15b RUSSIA 10x500g clamshell punnets - RVI label",
     "pdf_url": ""
   },
   {
     "spec_code": "16A",
-    "description": "16a_DOLE NORDIC_10 x 500g clamshell punnets - COOP Label",
+    "description": "16a DOLE NORDIC 10 x 500g clamshell punnets - COOP Label",
     "pdf_url": ""
   },
   {
     "spec_code": "16B",
-    "description": "16b_DOLE NORDIC_10 x 500g clamshell punnets - Salling label",
+    "description": "16b DOLE NORDIC 10 x 500g clamshell punnets - Salling label",
     "pdf_url": ""
   },
   {
     "spec_code": "16C",
-    "description": "16c_DOLE NORDIC_6 x 1.36kg clamshell punnets - Dole Nordic Costco labels",
+    "description": "16c DOLE NORDIC 6 x 1.36kg clamshell punnets - Dole Nordic Costco labels",
     "pdf_url": ""
   },
   {
     "spec_code": "16D",
-    "description": "16d_DOLE NORDIC_10 x 500g clamshell punnets - COOP Mer Smak AUTUMNCRISP label",
+    "description": "16d DOLE NORDIC 10 x 500g clamshell punnets - COOP Mer Smak AUTUMNCRISP label",
     "pdf_url": ""
   },
   {
     "spec_code": "16E",
-    "description": "16e_DOLE NORDIC_6 x 750g clamshell punnets - Salling AUTUMNCRISP label",
+    "description": "16e DOLE NORDIC 6 x 750g clamshell punnets - Salling AUTUMNCRISP label",
     "pdf_url": ""
   },
   {
     "spec_code": "16F",
-    "description": "16f_DOLE NORDIC_10 x 500g clamshell punnets - Gestus label",
+    "description": "16f DOLE NORDIC 10 x 500g clamshell punnets - Gestus label",
     "pdf_url": ""
   },
   {
     "spec_code": "16G",
-    "description": "16g_DOLE NORDIC_6 x 750g clamshell punnets - COOP Mer Smak AUTUMNCRISP label",
+    "description": "16g DOLE NORDIC 6 x 750g clamshell punnets - COOP Mer Smak AUTUMNCRISP label",
     "pdf_url": ""
   },
   {
     "spec_code": "17A",
-    "description": "17a_MALAYSIA_4.5 kg & 10x500g clamshell punnets",
+    "description": "17a MALAYSIA 4.5 kg & 10x500g clamshell punnets",
     "pdf_url": ""
   },
   {
     "spec_code": "17B",
-    "description": "17b_SAUDI ARABIA_4.5 kg",
+    "description": "17b SAUDI ARABIA 4.5 kg",
     "pdf_url": ""
   },
   {
     "spec_code": "17C",
-    "description": "17c_INDIA_4.5 kg",
+    "description": "17c INDIA 4.5 kg",
     "pdf_url": ""
   },
   {
     "spec_code": "17D",
-    "description": "17d_VIETNAM_4.5 kg",
+    "description": "17d VIETNAM 4.5 kg",
     "pdf_url": ""
   },
   {
     "spec_code": "17E",
-    "description": "17e_INDONESIA_4.5 kg",
+    "description": "17e INDONESIA 4.5 kg",
     "pdf_url": ""
   },
   {
     "spec_code": "20A",
-    "description": "20a_CANADA_8.2kg  Dole or generic slider bags",
+    "description": "20a CANADA 8.2kg  Dole or generic slider bags",
     "pdf_url": ""
   },
   {
     "spec_code": "20B",
-    "description": "20b_CANADA_10 x 500g clamshell punnets - DOLE EN/FR  label",
+    "description": "20b CANADA 10 x 500g clamshell punnets - DOLE EN/FR  label",
     "pdf_url": ""
   },
   {
     "spec_code": "20C",
-    "description": "20c_CANADA_8.2kg  Generic slider bags",
+    "description": "20c CANADA 8.2kg  Generic slider bags",
     "pdf_url": ""
   },
   {
     "spec_code": "20D",
-    "description": "20d_CANADA_8.2kg  Generic slider bags",
+    "description": "20d CANADA 8.2kg  Generic slider bags",
     "pdf_url": ""
   },
 ]
