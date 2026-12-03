@@ -27,6 +27,29 @@ DEDUP_TABLE_NAME = os.environ.get('DEDUP_TABLE_NAME', 'whatsapp-processed-messag
 DEDUP_TTL_SECONDS = 24 * 60 * 60
 AUDIT_TABLE_NAME = os.environ.get('AUDIT_TABLE_NAME', 'whatsapp-audit-log')
 SPEC_CATALOG_TABLE_NAME = os.environ.get('SPEC_CATALOG_TABLE_NAME', 'whatsapp-spec-catalog')
+PENDING_IMAGE_TABLE_NAME = os.environ.get('PENDING_IMAGE_TABLE_NAME', 'whatsapp-pending-images')
+PENDING_IMAGE_TTL_SECONDS = 120
+# How long to give a caption-less photo for a Spec Code sent as its own
+# follow-up text message (attach photo, then type the code -- a common
+# WhatsApp pattern) before falling back to the "please include a caption"
+# warning.
+PENDING_IMAGE_WAIT_SECONDS = 5
+# Shorter-lived than PENDING_IMAGE_TTL_SECONDS: a code breadcrumb left by
+# handle_text_message only needs to survive until the corresponding photo's
+# own (possibly still-starting) Lambda invocation gets around to checking
+# for it -- not the full caption-matching window.
+PENDING_CODE_TTL_SECONDS = 20
+# After leaving a pending-code breadcrumb, handle_text_message gives a
+# photo that's genuinely mid-race (its own invocation already under way)
+# this long to claim it before sending the ordinary "here's the spec
+# sheet" reply -- otherwise a caption typed within a second or two of the
+# photo can get both that reply AND the real validation report. Deliberately
+# much shorter than PENDING_IMAGE_WAIT_SECONDS: this delays every plain
+# Spec Code lookup (the bot's most common interaction) by up to this much,
+# so it only needs to cover the photo's own in-flight startup, not a full
+# "maybe a photo shows up eventually" window.
+PENDING_CODE_GRACE_SECONDS = 2.0
+PENDING_CODE_POLL_INTERVAL_SECONDS = 0.5
 
 SPEC_CODE_PATTERN = re.compile(r'^[A-Z0-9_-]{1,32}$')
 REFERENCE_MATCH_THRESHOLD = 0.6
@@ -154,6 +177,115 @@ def write_audit_record(sender, message_id, msg_type, spec_code, result, detail="
         table.put_item(Item=item)
     except Exception as e:
         logger.error(f"Failed to write audit record for message {message_id}: {str(e)}")
+
+
+def store_pending_image(sender, message_id, image_id):
+    """
+    Remembers a label photo that arrived without a Spec Code caption, so a
+    code sent as its own follow-up text message a few seconds later can
+    still be matched to it (see handle_image_message/handle_text_message).
+    Overwrites any previous pending record for this sender (image or code)
+    -- only the most recently uploaded caption-less photo is a plausible
+    target for the next text message.
+    """
+    table = dynamodb.Table(PENDING_IMAGE_TABLE_NAME)
+    try:
+        table.put_item(Item={
+            'sender': sender,
+            'kind': 'image',
+            'message_id': message_id,
+            'image_id': image_id,
+            'expires_at': int(time.time()) + PENDING_IMAGE_TTL_SECONDS
+        })
+    except Exception as e:
+        logger.error(f"Failed to store pending image for {sender}: {str(e)}")
+
+
+def store_pending_spec_code(sender, message_id, spec_code):
+    """
+    Remembers a Spec Code sent as plain text that didn't match any
+    already-waiting photo, in case a caption-less photo meant to carry this
+    code as its caption arrives moments later -- the mirror image of
+    store_pending_image. This covers the direction that photo-then-caption
+    alone can't: WhatsApp's webhook deliveries aren't guaranteed to be
+    *processed* in send order, so a text message's Lambda invocation can run
+    (and finish) before the photo's own invocation has even started, let
+    alone reached the point of calling store_pending_image. Confirmed live
+    2026-11-23: a photo+caption pair where the caption's invocation logged
+    first. Never overwrites an existing pending record of either kind --
+    if one is already there, it should have already been claimed via
+    get_pending/claim_pending before this would be called.
+    """
+    table = dynamodb.Table(PENDING_IMAGE_TABLE_NAME)
+    try:
+        table.put_item(
+            Item={
+                'sender': sender,
+                'kind': 'code',
+                'message_id': message_id,
+                'spec_code': spec_code,
+                'expires_at': int(time.time()) + PENDING_CODE_TTL_SECONDS
+            },
+            ConditionExpression='attribute_not_exists(sender)'
+        )
+    except ClientError as e:
+        if e.response.get('Error', {}).get('Code') != 'ConditionalCheckFailedException':
+            logger.error(f"Failed to store pending spec code for {sender}: {str(e)}")
+    except Exception as e:
+        logger.error(f"Failed to store pending spec code for {sender}: {str(e)}")
+
+
+def get_pending(sender):
+    table = dynamodb.Table(PENDING_IMAGE_TABLE_NAME)
+    try:
+        return table.get_item(Key={'sender': sender}).get('Item')
+    except Exception as e:
+        logger.error(f"Failed to look up pending record for {sender}: {str(e)}")
+        return None
+
+
+def claim_pending(sender, message_id):
+    """
+    Deletes the pending record (image or code) for sender, but only if it
+    still matches message_id. That condition is what makes this a safe claim
+    rather than a plain delete: it fails if a newer record has since replaced
+    this one, or if it was already claimed by the other side of this race.
+    Returns True only when this call actually removed the record, meaning
+    this caller now owns processing it.
+    """
+    table = dynamodb.Table(PENDING_IMAGE_TABLE_NAME)
+    try:
+        table.delete_item(
+            Key={'sender': sender},
+            ConditionExpression='message_id = :mid',
+            ExpressionAttributeValues={':mid': message_id}
+        )
+        return True
+    except ClientError as e:
+        if e.response.get('Error', {}).get('Code') == 'ConditionalCheckFailedException':
+            return False
+        logger.error(f"Failed to claim pending record for {sender}: {str(e)}")
+        return False
+
+
+def pending_still_ours(sender, message_id):
+    """
+    True while the pending record (image or code) this caller created for
+    sender still exists unclaimed. False once the other side of the race
+    (a follow-up text claiming a pending image, or a photo claiming a
+    pending code) has claimed it, or a newer record has replaced it. Fails
+    toward "still ours" on a lookup error -- wrongly assuming a claim here
+    would mean the sender never hears back at all, which is worse than the
+    caller's wait loop simply running its full course before falling
+    through to its normal fallback behavior.
+    """
+    table = dynamodb.Table(PENDING_IMAGE_TABLE_NAME)
+    try:
+        item = table.get_item(Key={'sender': sender}).get('Item')
+    except Exception as e:
+        logger.error(f"Pending record lookup failed for {sender}: {str(e)}")
+        return True
+    return bool(item) and item.get('message_id') == message_id
 
 
 WELCOME_MESSAGE = (
@@ -2535,6 +2667,44 @@ def handle_text_message(sender, msg, access_token, phone_number_id, sender_name=
     message_id = msg.get('id')
     raw_text = msg.get('text', {}).get('body', '').strip().upper()
     spec_code = raw_text if SPEC_CODE_PATTERN.match(raw_text) else None
+
+    if spec_code:
+        # If this sender has a photo still waiting on a caption (uploaded
+        # without one, within the last PENDING_IMAGE_WAIT_SECONDS -- see
+        # handle_image_message), treat this text as that caption arriving
+        # late rather than as a request for the spec sheet. claim_pending's
+        # condition on message_id guards against a race with that same wait
+        # loop timing out at the same moment.
+        pending = get_pending(sender)
+        if pending and pending.get('kind') == 'image' and claim_pending(sender, pending['message_id']):
+            process_label_photo(
+                sender, pending['message_id'], pending['image_id'], spec_code,
+                access_token, phone_number_id, sender_name
+            )
+            return
+
+        if not pending:
+            # No photo waiting -- but it may simply not have reached this
+            # Lambda yet. WhatsApp doesn't guarantee webhook *processing*
+            # order matches send order, so a photo sent moments before this
+            # text can still end up running after it. Leave a short-lived
+            # breadcrumb so handle_image_message picks this code up the
+            # instant it runs, instead of needlessly waiting out its own
+            # timeout for a caption that already arrived.
+            store_pending_spec_code(sender, message_id, spec_code)
+
+            # Give a photo whose own invocation is already under way a brief
+            # window to claim it, so a caption typed moments after the photo
+            # doesn't also get this plain-lookup reply alongside the real
+            # validation report.
+            poll_count = int(PENDING_CODE_GRACE_SECONDS / PENDING_CODE_POLL_INTERVAL_SECONDS)
+            for _ in range(poll_count):
+                time.sleep(PENDING_CODE_POLL_INTERVAL_SECONDS)
+                if not pending_still_ours(sender, message_id):
+                    # Claimed by the photo this code was meant to caption --
+                    # that invocation already ran the real validation.
+                    return
+
     spec_images = get_spec_images(spec_code) if spec_code else None
 
     if spec_images:
@@ -2576,23 +2746,13 @@ def handle_text_message(sender, msg, access_token, phone_number_id, sender_name=
         write_audit_record(sender, message_id, 'text', display_code or None, 'SPEC_NOT_FOUND', sender_name=sender_name)
 
 
-def handle_image_message(sender, msg, access_token, phone_number_id, sender_name=None):
-    message_id = msg.get('id')
-    image_data = msg.get('image', {})
-    image_id = image_data.get('id')
-    raw_caption = image_data.get('caption', '').strip().upper()
-    spec_code = raw_caption if SPEC_CODE_PATTERN.match(raw_caption) else None
-
-    if not spec_code:
-        send_whatsapp_message(
-            sender,
-            "⚠️ Please include a valid Spec Code (e.g., *9A*) in the photo caption when uploading a label.",
-            access_token,
-            phone_number_id
-        )
-        write_audit_record(sender, message_id, 'image', raw_caption[:32] if raw_caption else None, 'NO_SPEC_CODE', sender_name=sender_name)
-        return
-
+def process_label_photo(sender, message_id, image_id, spec_code, access_token, phone_number_id, sender_name=None):
+    """
+    Downloads and validates a label photo against spec_code, and reports the
+    result back to sender. Shared by handle_image_message (caption present
+    on the photo itself) and handle_text_message (caption arrived as a
+    separate follow-up text, matched to a pending photo).
+    """
     send_whatsapp_message(
         sender,
         f"🔍 Analyzing label layout against Spec *{spec_code}*...",
@@ -2638,6 +2798,51 @@ def handle_image_message(sender, msg, access_token, phone_number_id, sender_name
             phone_number_id
         )
         write_audit_record(sender, message_id, 'image', spec_code, 'DOWNLOAD_FAILED', sender_name=sender_name)
+
+
+def handle_image_message(sender, msg, access_token, phone_number_id, sender_name=None):
+    message_id = msg.get('id')
+    image_data = msg.get('image', {})
+    image_id = image_data.get('id')
+    raw_caption = image_data.get('caption', '').strip().upper()
+    spec_code = raw_caption if SPEC_CODE_PATTERN.match(raw_caption) else None
+
+    if spec_code:
+        process_label_photo(sender, message_id, image_id, spec_code, access_token, phone_number_id, sender_name)
+        return
+
+    # No caption on the photo itself. A Spec Code sent as a separate
+    # follow-up text message may already be waiting -- it can even have been
+    # processed before this invocation started, since WhatsApp doesn't
+    # guarantee webhook *processing* order matches send order (see
+    # store_pending_spec_code) -- so check for that first.
+    pending = get_pending(sender)
+    if pending and pending.get('kind') == 'code' and claim_pending(sender, pending['message_id']):
+        process_label_photo(sender, message_id, image_id, pending['spec_code'], access_token, phone_number_id, sender_name)
+        return
+
+    # Otherwise, hold this photo as "pending" and give that follow-up text
+    # message a few seconds to show up before telling the user their caption
+    # was missing. handle_text_message claims the pending record and runs
+    # the real validation if that happens.
+    store_pending_image(sender, message_id, image_id)
+    for _ in range(PENDING_IMAGE_WAIT_SECONDS):
+        time.sleep(1)
+        if not pending_still_ours(sender, message_id):
+            return
+
+    if not claim_pending(sender, message_id):
+        # Claimed by a follow-up text message in the last instant, or
+        # superseded by a newer photo -- not ours to report on either way.
+        return
+
+    send_whatsapp_message(
+        sender,
+        "⚠️ Please include a valid Spec Code (e.g., *9A*) in the photo caption when uploading a label.",
+        access_token,
+        phone_number_id
+    )
+    write_audit_record(sender, message_id, 'image', raw_caption[:32] if raw_caption else None, 'NO_SPEC_CODE', sender_name=sender_name)
 
 
 def lambda_handler(event, context):
