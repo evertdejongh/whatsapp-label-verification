@@ -69,8 +69,8 @@
       "pattern": "ABGEPAC?KT\\s+VON\\s*:?\\s*DOLE\\s+SOUTH\\s+AFRICA\\s*\\(PTY\\)\\s*LTD\\s*[,.]?\\s*26\\s+BELLA\\s+ROSA.{0,20}?\\s*[,.]?\\s*[D0].{0,2}URBAN\\s+SQR\\s*[,.]?\\s*ZA\\s+KAPSTADT\\s*7530\\s*S.DAFRIKA"
     },
     {
-      "name": "EDEKA line",
-      "pattern": "F.R\\s*:?\\s*EDEKA\\s+AG\\s*[,.]?\\s*WWW\\.EDEKA\\.DE"
+      "name": "EDEKA address",
+      "pattern": "F.R\\s*:?\\s*EDEKA\\s+ZENTRALE\\s+STIFTUNG\\s*&\\s*CO\\.?\\s*KG\\s*[,.]?\\s*D-?\\s*22291\\s+HAMBURG\\s*[,.]?\\s*EDEKA\\.DE\\s*/\\s*KONTAKT"
     },
     {
       "name": "Exported by address",
