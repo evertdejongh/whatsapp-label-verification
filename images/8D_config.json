@@ -6,7 +6,7 @@
     "InventoryCode": null,
     "Brand": "the value printed next to the 'Brand/Mark' heading",
     "BerrySize": "the value printed next to the 'Berry Size' heading (e.g. 'Regular', 'L', 'XL', 'XXL')",
-    "Variety": "the value printed next to the 'Variety/Sorte' heading"
+    "Variety": "the variety name printed next to the 'Variety/Sorte' heading -- transcribe only the variety name itself, even if it wraps onto a second line; do NOT include the separate colour/seedless produce description line printed directly beneath it (e.g. 'Red Seedless/Trauben rot kernlos'), which is a different field (the 'Variety Group' text block)"
   },
   "field_checks": [
     {
