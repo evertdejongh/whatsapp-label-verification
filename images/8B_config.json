@@ -6,7 +6,9 @@
     "InventoryCode": null,
     "Brand": "the value printed next to the 'Brand/Mark' heading",
     "BerrySize": "the value printed next to the 'Berry Size' heading (e.g. 'Regular', 'L', 'XL', 'XXL')",
-    "Variety": "the variety name printed next to the 'Variety/Sorte' heading -- transcribe only the variety name itself, even if it wraps onto a second line; do NOT include the separate colour/seedless produce description line printed directly beneath it (e.g. 'Red Seedless/Trauben rot kernlos'), which is a different field (the 'Variety Group' text block)"
+    "Variety": "the variety name printed next to the 'Variety/Sorte' heading -- transcribe only the variety name itself, even if it wraps onto a second line; do NOT include the separate colour/seedless produce description line printed directly beneath it (e.g. 'Red Seedless/Trauben rot kernlos'), which is a different field (the 'Variety Group' text block)",
+    "ExportedByAddress": "the small print line starting with 'Exported by:' near the bottom of the label, e.g. 'Exported by: Dole South Africa (Pty) Ltd, 26 Bella Rosa Street, D'Urban Square, Cape Town 7530.' -- transcribe the whole line exactly as printed, including the street number",
+    "AbgepaktVonAddress": "the small print line starting with 'Abgepackt von:' near the bottom of the label, e.g. 'Abgepackt von: Dole South Africa (Pty) Ltd 26 Bella Rosa Street, D'Urban SQR, ZA Kapstadt 7530 Südafrika' -- transcribe the whole line exactly as printed, including the street number"
   },
   "field_checks": [
     {
@@ -67,7 +69,8 @@
     },
     {
       "name": "Abgepakt von address",
-      "pattern": "ABGEPAC?KT\\s+VON\\s*:?\\s*DOLE\\s+SOUTH\\s+AFRICA\\s*\\(PTY\\)\\s*LTD\\s*[,.]?\\s*26\\s+BELLA\\s+ROSA.{0,20}?\\s*[,.]?\\s*[D0].{0,2}URBAN\\s+SQR\\s*[,.]?\\s*ZA\\s+KAPSTADT\\s*7530\\s*S.DAFRIKA"
+      "pattern": "ABGEPAC?KT\\s+VON\\s*:?\\s*DOLE\\s+SOUTH\\s+AFRICA\\s*\\(PTY\\)\\s*LTD\\s*[,.]?\\s*26\\s+BELLA\\s+ROSA.{0,20}?\\s*[,.]?\\s*[D0].{0,2}URBAN\\s+SQR\\s*[,.]?\\s*ZA\\s+KAPSTADT\\s*7530\\s*S.DAFRIKA",
+      "fields": ["AbgepaktVonAddress"]
     },
     {
       "name": "EDEKA address",
@@ -75,7 +78,8 @@
     },
     {
       "name": "Exported by address",
-      "pattern": "EXPORTED\\s+BY\\s*:?\\s*DOLE\\s+SOUTH\\s+AFRICA\\s*\\(PTY\\)\\s*LTD\\s*[,.]?\\s*26\\s+BELLA\\s+ROSA.{0,20}?\\s*[,.]?\\s*[D0].{0,2}URBAN\\s+SQUARE\\s*[,.]?\\s*CAPE\\s+TOWN\\s*7530"
+      "pattern": "EXPORTED\\s+BY\\s*:?\\s*DOLE\\s+SOUTH\\s+AFRICA\\s*\\(PTY\\)\\s*LTD\\s*[,.]?\\s*26\\s+BELLA\\s+ROSA.{0,20}?\\s*[,.]?\\s*[D0].{0,2}URBAN\\s+SQUARE\\s*[,.]?\\s*CAPE\\s+TOWN\\s*7530",
+      "fields": ["ExportedByAddress"]
     }
   ],
   "lookup_rules": [
