@@ -29,7 +29,7 @@
     {
       "field": "InventoryCode",
       "name": "Allowed Inventory code",
-      "expected_pattern": "^PN$"
+      "expected_pattern": "^RD$"
     },
     {
       "field": "BerrySize",

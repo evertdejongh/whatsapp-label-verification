@@ -58,7 +58,7 @@
     {
       "field": "BerrySize",
       "name": "Allowed Berry Size",
-      "expected_pattern": "^L$"
+      "expected_pattern": "^(L|XL)$"
     },
     {
       "field": "Brand",
