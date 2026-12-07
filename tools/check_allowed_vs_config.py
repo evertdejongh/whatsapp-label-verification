@@ -208,13 +208,22 @@ def fetch_allowed_values(code, field_checks, api_key, s3_client):
         "which may show different sample values that are NOT the authoritative "
         "allowed values.\n"
         "For each of the following fields, find its value in that summary "
-        "table and transcribe it exactly as printed. If a field is not "
-        "present in that table, map it to null -- do not guess or infer a "
-        "value.\n"
+        "table. If a field is not present in that table, map it to null -- "
+        "do not guess or infer a value.\n"
+        "A field can list more than one allowed value -- as a single "
+        "\"/\"-separated line (e.g. \"L / XL\"), or as several lines/rows "
+        "each giving one code with its own parenthetical description (e.g. "
+        "\"CP (generic punnet label)\" on one line, \"P5 (Dole punnet "
+        "label)\" on the next). In either case, respond with a JSON array "
+        "of just the bare codes (e.g. [\"CP\", \"P5\", \"P8\"]), stripping "
+        "any parenthetical description text -- never include the "
+        "description in the code string itself. If a field has exactly "
+        "one allowed value, respond with that single value as a plain "
+        "string, not a one-element array.\n"
         f"{field_list}\n"
         "Respond with ONLY a JSON object mapping each field name (exactly "
-        "as given above) to its value or null, nothing else -- no "
-        "commentary, no markdown fences."
+        "as given above) to its value (a string or array as described "
+        "above) or null, nothing else -- no commentary, no markdown fences."
     )
 
     values = None
@@ -236,10 +245,13 @@ def fetch_allowed_values(code, field_checks, api_key, s3_client):
         if value is None or (isinstance(value, str) and not value.strip()):
             result[fc['field']] = None
             continue
-        # The image sometimes lists several permitted values for one field
-        # as a single "/"-separated string (e.g. "Regular / L / XL") rather
-        # than one literal printed value -- treat each as its own candidate.
-        result[fc['field']] = [v.strip() for v in str(value).split('/') if v.strip()]
+        if isinstance(value, list):
+            result[fc['field']] = [str(v).strip() for v in value if str(v).strip()]
+        else:
+            # Fallback for a model response that still uses a single
+            # "/"-separated string for a multi-value field (e.g. "L/XL")
+            # instead of the requested JSON array.
+            result[fc['field']] = [v.strip() for v in str(value).split('/') if v.strip()]
     return result
 
 
@@ -273,7 +285,14 @@ def check_spec(code, api_key, s3_client, fix=False):
         if not candidates:
             continue  # not shown in this spec's spec-sheet PDF -- skip
 
-        bad_candidates = [v for v in candidates if not re.fullmatch(pattern, v)]
+        # re.search with IGNORECASE, not re.fullmatch -- must mirror
+        # evaluate_zone's actual matching call in whatsapp_webhook/
+        # lambda_function.py exactly, since some expected_patterns are
+        # deliberately unanchored at the end (e.g. a GTIN prefix check like
+        # "^4311" with no trailing "$", matched against a full GTIN that has
+        # more digits after the prefix) -- fullmatch would reject those
+        # correctly-configured fields as false mismatches.
+        bad_candidates = [v for v in candidates if not re.search(pattern, v, re.IGNORECASE)]
         if not bad_candidates:
             continue
 
