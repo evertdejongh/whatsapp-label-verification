@@ -6,7 +6,8 @@
     "GGN": "the 13-digit GGN number printed on the label",
     "LotNumber": "the lot/batch code printed on the label (e.g. 'L 46 - 01')",
     "VarietyGroup": "the produce variety group / commodity name printed on the label (e.g. 'Trauben Hell Kernlos')",
-    "GTIN": "the 13-digit GTIN printed below the barcode graphic -- if it is preceded by a GS1 Application Identifier in parentheses, e.g. '(01)', that parenthetical AI is NOT part of the GTIN and must be excluded, transcribe only the 13 digits"
+    "GTIN": "the 13-digit GTIN printed below the barcode graphic -- if it is preceded by a GS1 Application Identifier in parentheses, e.g. '(01)', that parenthetical AI is NOT part of the GTIN and must be excluded, transcribe only the 13 digits",
+    "AbgepaktVonAddress": "the address block printed beneath the 'ABGEPACKT VON:' heading on the label (e.g. 'Dole South Africa (Pty) Ltd, 26 Bella Rosa Street, D'Urban Sqr, ZA Kapstadt, 7530 Südafrika, GLN 6009644340002') -- transcribe the whole address block exactly as printed, including the street number and GLN"
   },
   "field_checks": [
     {
@@ -43,7 +44,8 @@
     },
     {
       "name": "Street address",
-      "pattern": "DOLE\\s+SOUTH\\s+AFRICA\\s*\\(PTY\\)\\s*LTD\\s*[,.]?\\s*26\\s+BELLA\\s+ROSA\\s+STREET\\s*[,.]?\\s*BELLVILLE\\s*[,.]?\\s*7530\\s*[,.]?\\s*S.DAFRIKA\\s*\\(5285319\\)\\s*[,.]?\\s*GLN\\s*6009644340002"
+      "pattern": "DOLE\\s+SOUTH\\s+AFRICA\\s*\\(PTY\\)\\s*LTD\\s*[,.]?\\s*26\\s+BELLA\\s+ROSA\\s+STREET\\s*[,.]?\\s*[D0].{0,2}URBAN\\s+SQR\\s*[,.]?\\s*ZA\\s+KAPSTADT\\s*[,.]?\\s*7530\\s*S.DAFRIKA\\s*[,.]?\\s*GLN\\s*6009644340002",
+      "fields": ["AbgepaktVonAddress"]
     },
     {
       "name": "EDEKA line",
