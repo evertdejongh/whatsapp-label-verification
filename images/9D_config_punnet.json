@@ -1,0 +1,102 @@
+{
+  "layout_agnostic": true,
+  "extract_fields": {
+    "PUC": null,
+    "Variety": "the full variety name over-printed on the label (near the GGN / PUC / Lot no.), copied exactly as printed -- include BOTH the code name and any trade name in brackets, plus any ®/™ symbol, e.g. 'SUGRASIXTEEN (SABLE SEEDLESS®)'. Never return just the part in brackets",
+    "GGN": "the 13-digit GGN number printed on the label",
+    "LotNumber": "the lot/batch code printed on the label (e.g. 'L 48-04')",
+    "VarietyGroup": "the produce variety group / commodity name printed on the label (e.g. 'Premium Red Grapes')",
+    "NetWeight": "the large standalone net weight value printed near the 'Nettogewicht/Net Weight' heading (e.g. '400 g') -- not any piece-count/pack description elsewhere on the label",
+    "NetWeightFontSize": "looking specifically at that same net weight value's printed size, respond with exactly 'LARGE' if it is printed in a noticeably larger, bolder font than the surrounding paragraph/body text on the label (a large standalone headline-sized number), or 'SMALL' if it is similar in size to the surrounding body text",
+    "LabelFontColor": "the color of the printed text across the label -- respond with exactly 'BLACK' if all of the text is black (or dark grey/near-black) ink, or 'OTHER' if any of the main text is printed in a different, non-black color",
+    "LabelBackgroundColor": "the color of the label's background -- respond with exactly 'WHITE' if the background is plain white, or 'OTHER' if it is any other color, shaded, or a gradient/photo background"
+  },
+  "field_checks": [
+    {
+      "field": "GGN",
+      "name": "GGN",
+      "expected_pattern": "\\b\\d{13}\\b"
+    },
+    {
+      "field": "LotNumber",
+      "name": "Lot number"
+    },
+    {
+      "field": "VarietyGroup",
+      "name": "Variety Group printed on label"
+    },
+    {
+      "field": "Variety",
+      "name": "Allowed Variety",
+      "expected_pattern": "^SUGRASIXTEEN\\s*\\(SABLE\\s+SEEDLESS\\s*®?\\)$"
+    },
+    {
+      "field": "NetWeight",
+      "name": "Net weight",
+      "expected_pattern": "^400\\s?g$"
+    },
+    {
+      "field": "NetWeightFontSize",
+      "name": "Net weight printed in large font",
+      "expected_pattern": "^LARGE$"
+    },
+    {
+      "field": "LabelFontColor",
+      "name": "Font color is black",
+      "expected_pattern": "^BLACK$"
+    },
+    {
+      "field": "LabelBackgroundColor",
+      "name": "Background color is white",
+      "expected_pattern": "^WHITE$"
+    }
+  ],
+  "lookup_rules": [
+    {
+      "name": "PUC / GGN cross-check",
+      "table": "whatsapp-puc",
+      "key": {
+        "PUC": "field:PUC"
+      },
+      "compare_attribute": "GGN",
+      "compare_zone": "GGN"
+    },
+    {
+      "name": "Variety lookup",
+      "table": "whatsapp-variety",
+      "key": {
+        "VarietyName": "field:Variety"
+      },
+      "query": true,
+      "store_as": "variety"
+    }
+  ],
+  "text_blocks": {
+    "Variety Group languages": "the pre-printed block of text listing this product's name translated into approximately 23 different European languages (e.g. 'Trauben dunkel, kernlos Premium/ Premium Red Grapes/ Raisin noir sans pépins premium/ ...') -- NOT the 'South Africa' country translations or the net weight translations"
+  },
+  "text_block_checks": [
+    {
+      "block": "Variety Group languages",
+      "expected_token_count": 23
+    }
+  ],
+  "closest_match_checks": [
+    {
+      "name": "Pre-printed variety group matches variety",
+      "source": "Variety Group languages",
+      "table": "whatsapp-variety-group",
+      "match_attribute": "LidlTranslations",
+      "result_attribute": "VarietyGroupCode",
+      "expected_source": "result:variety.VarietyGroupCode",
+      "min_score": 0.5,
+      "min_margin": 0.2
+    }
+  ],
+  "logo_checks": [
+    {
+      "name": "QR code",
+      "description": "a square 2D QR code -- a matrix of small black squares with three larger square position markers in its corners (often with 'PPWR' printed in or beside it). NOT the ordinary 1D striped/linear barcode",
+      "require_color": false
+    }
+  ]
+}
