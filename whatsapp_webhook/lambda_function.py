@@ -463,18 +463,26 @@ def send_whatsapp_document_bytes(recipient_id, doc_bytes, filename, caption, acc
         return None
 
 
-def get_spec_pdf(spec_code):
-    """Looks up the cached spec-sheet PDF for a spec code in the spec catalog table."""
+def get_spec_pdf_url(spec_code):
+    """Looks up the spec-sheet PDF's source URL for a spec code in the spec catalog table."""
     table = dynamodb.Table(SPEC_CATALOG_TABLE_NAME)
     try:
         res = table.get_item(Key={'spec_code': spec_code})
         item = res.get('Item')
-        if not item or not item.get('pdf_s3_key'):
+        if not item or not item.get('pdf_url'):
             return None
-        return item['pdf_s3_key']
+        return item['pdf_url']
     except ClientError as e:
         logger.error(f"Spec catalog lookup failed for '{spec_code}': {str(e)}")
         return None
+
+
+def download_pdf_from_url(url):
+    req = urllib.request.Request(
+        url, headers={'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)'}
+    )
+    with urllib.request.urlopen(req, timeout=25) as resp:
+        return resp.read()
 
 
 def get_spec_images(spec_code):
@@ -2726,11 +2734,10 @@ def handle_text_message(sender, msg, access_token, phone_number_id, sender_name=
         except Exception as ex:
             logger.error(f"Failed to send label example image: {str(ex)}")
 
-        pdf_key = get_spec_pdf(spec_code)
-        if pdf_key:
+        pdf_url = get_spec_pdf_url(spec_code)
+        if pdf_url:
             try:
-                pdf_obj = s3_client.get_object(Bucket=BUCKET_NAME, Key=pdf_key)
-                pdf_bytes = pdf_obj['Body'].read()
+                pdf_bytes = download_pdf_from_url(pdf_url)
                 send_whatsapp_document_bytes(
                     sender, pdf_bytes, f"{spec_code}_specsheet.pdf",
                     f"📄 {spec_code} - Full Pack Specification", access_token, phone_number_id

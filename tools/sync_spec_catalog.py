@@ -2,27 +2,25 @@
 """
 Syncs the Dole Table Grapes Pack Specifications catalog into AWS:
   1. Creates the whatsapp-spec-catalog DynamoDB table if it doesn't exist.
-  2. Downloads each spec sheet PDF from its dl.d6.co.za source URL.
-  3. Uploads each PDF to S3 at specs/{SPEC_CODE}_specsheet.pdf.
-  4. Writes/overwrites a DynamoDB item per spec code (spec_code, description, pdf_url, pdf_s3_key).
+  2. Writes/overwrites a DynamoDB item per spec code (spec_code, description, pdf_url).
+
+The PDF itself is never downloaded or cached here -- every reader
+(dashboard, webhook, crop_allowed_table.py, extract_title_block.py)
+fetches it live from pdf_url when it actually needs it.
 
 Safe to re-run any time you get an updated spreadsheet from Dole -- just
-update SPEC_ROWS below with the new/changed rows and re-run. Existing S3
-objects and DynamoDB items are simply overwritten.
+update SPEC_ROWS below with the new/changed rows and re-run. Existing
+DynamoDB items are simply overwritten.
 
 Run this in AWS CloudShell (region us-east-2), not on a local machine --
-it needs both real internet egress and working AWS credentials.
+it needs working AWS credentials (no internet egress needed since no PDF
+is downloaded here).
 """
-
-import json
-import time
-import urllib.request
 
 import boto3
 from botocore.exceptions import ClientError
 
 REGION = "us-east-2"
-BUCKET_NAME = "dole-pallet-specs-2026-677513501349-us-east-2-an"
 TABLE_NAME = "whatsapp-spec-catalog"
 
 SPEC_ROWS = [
@@ -293,7 +291,6 @@ SPEC_ROWS = [
   },
 ]
 
-s3 = boto3.client("s3", region_name=REGION)
 dynamodb = boto3.resource("dynamodb", region_name=REGION)
 
 
@@ -318,14 +315,6 @@ def ensure_table():
     print(f"Table {TABLE_NAME} created.")
 
 
-def download_pdf(url):
-    req = urllib.request.Request(
-        url, headers={"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64)"}
-    )
-    with urllib.request.urlopen(req, timeout=30) as resp:
-        return resp.read()
-
-
 def main():
     ensure_table()
     table = dynamodb.Table(TABLE_NAME)
@@ -335,40 +324,18 @@ def main():
         spec_code = row["spec_code"]
         description = row["description"]
         pdf_url = row["pdf_url"]
-        s3_key = f"specs/{spec_code}_specsheet.pdf"
 
-        if not pdf_url:
-            print(f"[{spec_code}] skipping, no pdf_url set yet.")
-            failed.append((spec_code, "no pdf_url set"))
-            continue
+        item = {"spec_code": spec_code, "description": description}
+        if pdf_url:
+            item["pdf_url"] = pdf_url
 
         try:
-            print(f"[{spec_code}] downloading...")
-            pdf_bytes = download_pdf(pdf_url)
-
-            print(f"[{spec_code}] uploading to s3://{BUCKET_NAME}/{s3_key} ({len(pdf_bytes)} bytes)")
-            s3.put_object(
-                Bucket=BUCKET_NAME,
-                Key=s3_key,
-                Body=pdf_bytes,
-                ContentType="application/pdf",
-            )
-
-            table.put_item(
-                Item={
-                    "spec_code": spec_code,
-                    "description": description,
-                    "pdf_url": pdf_url,
-                    "pdf_s3_key": s3_key,
-                }
-            )
-            print(f"[{spec_code}] done.")
+            table.put_item(Item=item)
+            print(f"[{spec_code}] done{'' if pdf_url else ' (no pdf_url set yet)'}.")
             ok.append(spec_code)
         except Exception as e:
             print(f"[{spec_code}] FAILED: {e}")
             failed.append((spec_code, str(e)))
-
-        time.sleep(0.2)  # light throttle against the source host
 
     print()
     print(f"Synced {len(ok)}/{len(SPEC_ROWS)} spec sheets.")

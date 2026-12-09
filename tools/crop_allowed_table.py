@@ -1,10 +1,13 @@
 """
-For every spec's catalog spec-sheet PDF (S3 specs/{code}_specsheet.pdf),
-crop the dark-blue-and-white allowed-values summary table (Carton/Pack
-code, Carton brand code, Inventory code, Berry size, Target region/
-country/market code, Agent code, etc.) from the LAST page and save it as
-specs/{code}_allowed.png -- both locally (specheets/{code}_allowed.png)
-and in S3, overwriting whatever is there now.
+For every spec in the Spec Catalog (whatsapp-spec-catalog, keyed by
+spec_code with a pdf_url field), download its spec-sheet PDF straight
+from that source URL, crop the dark-blue-and-white allowed-values
+summary table (Carton/Pack code, Carton brand code, Inventory code,
+Berry size, Target region/country/market code, Agent code, etc.) from
+the LAST page, and save it as specs/{code}_allowed.png -- both locally
+(specheets/{code}_allowed.png) and in S3, overwriting whatever is there
+now. The PDF itself is never cached anywhere -- the catalog's pdf_url
+is the only copy, fetched fresh each run.
 
 Several existing {code}_allowed.png files were hand-recreated rather than
 cropped from the real document, which is exactly how 13A's/9C's past
@@ -24,9 +27,8 @@ preview), padded slightly, and saved as the new allowed.png.
 Usage:
   python tools/crop_allowed_table.py [SPEC_CODE ...]
 
-  With no spec codes, processes every spec that has a
-  specs/{code}_specsheet.pdf in S3. Pass one or more spec codes to limit
-  it to those.
+  With no spec codes, processes every spec in the catalog that has a
+  pdf_url set. Pass one or more spec codes to limit it to those.
 """
 import argparse
 import base64
@@ -45,6 +47,7 @@ from PIL import Image
 PROFILE = "evertj-dev"
 REGION = "us-east-2"
 BUCKET_NAME = "dole-pallet-specs-2026-677513501349-us-east-2-an"
+CATALOG_TABLE_NAME = "whatsapp-spec-catalog"
 REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SPECHEETS_DIR = os.path.join(REPO_ROOT, "specheets")
 
@@ -76,6 +79,19 @@ PROMPT = (
 def get_s3_client():
     session = boto3.Session(profile_name=PROFILE, region_name=REGION)
     return session.client('s3')
+
+
+def get_dynamodb_resource():
+    session = boto3.Session(profile_name=PROFILE, region_name=REGION)
+    return session.resource('dynamodb')
+
+
+def download_pdf(url):
+    req = urllib.request.Request(
+        url, headers={"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64)"}
+    )
+    with urllib.request.urlopen(req, timeout=30) as resp:
+        return resp.read()
 
 
 def get_gemini_api_key():
@@ -165,21 +181,29 @@ def crop_table(image_bytes, width, height, box):
     return out.getvalue()
 
 
-def find_cached_specs(s3_client):
-    specs = []
-    paginator = s3_client.get_paginator('list_objects_v2')
-    for page in paginator.paginate(Bucket=BUCKET_NAME, Prefix="specs/"):
-        for obj in page.get('Contents', []):
-            key = obj['Key']
-            fname = key.rsplit('/', 1)[-1]
-            if fname.endswith('_specsheet.pdf'):
-                specs.append(fname[:-len('_specsheet.pdf')])
-    return sorted(specs)
+def find_catalog_specs(dynamodb):
+    table = dynamodb.Table(CATALOG_TABLE_NAME)
+    items = []
+    resp = table.scan()
+    items.extend(resp.get('Items', []))
+    while 'LastEvaluatedKey' in resp:
+        resp = table.scan(ExclusiveStartKey=resp['LastEvaluatedKey'])
+        items.extend(resp.get('Items', []))
+    return sorted(item['spec_code'] for item in items if item.get('pdf_url'))
 
 
-def process_spec(code, api_key, s3_client):
-    obj = s3_client.get_object(Bucket=BUCKET_NAME, Key=f"specs/{code}_specsheet.pdf")
-    pdf_bytes = obj['Body'].read()
+def get_pdf_url(dynamodb, code):
+    table = dynamodb.Table(CATALOG_TABLE_NAME)
+    item = table.get_item(Key={'spec_code': code}).get('Item')
+    pdf_url = item.get('pdf_url') if item else None
+    if not pdf_url:
+        raise RuntimeError(f"No pdf_url set for spec '{code}' in {CATALOG_TABLE_NAME}")
+    return pdf_url
+
+
+def process_spec(code, api_key, s3_client, dynamodb):
+    pdf_url = get_pdf_url(dynamodb, code)
+    pdf_bytes = download_pdf(pdf_url)
 
     image_bytes, width, height = render_last_page(pdf_bytes)
     box = locate_table_box(image_bytes, api_key)
@@ -199,7 +223,7 @@ def process_spec(code, api_key, s3_client):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument('specs', nargs='*', help='Spec codes to process (default: every spec with a specs/{code}_specsheet.pdf in S3)')
+    parser.add_argument('specs', nargs='*', help='Spec codes to process (default: every spec catalog entry with a pdf_url set)')
     args = parser.parse_args()
 
     try:
@@ -209,13 +233,14 @@ def main():
         sys.exit(1)
 
     s3_client = get_s3_client()
-    specs = [c.upper() for c in args.specs] if args.specs else find_cached_specs(s3_client)
+    dynamodb = get_dynamodb_resource()
+    specs = [c.upper() for c in args.specs] if args.specs else find_catalog_specs(dynamodb)
 
     ok, failed = [], []
     for code in specs:
-        print(f"[{code}] rendering last page + locating allowed-values table...", file=sys.stderr)
+        print(f"[{code}] downloading PDF + locating allowed-values table...", file=sys.stderr)
         try:
-            process_spec(code, api_key, s3_client)
+            process_spec(code, api_key, s3_client, dynamodb)
             print(f"[{code}] done.", file=sys.stderr)
             ok.append(code)
         except Exception as e:

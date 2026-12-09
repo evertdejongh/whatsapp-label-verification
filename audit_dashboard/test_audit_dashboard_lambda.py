@@ -49,35 +49,21 @@ class CatalogSaveTests(unittest.TestCase):
         }
         return dashboard.handle_catalog_post('token', form)
 
-    def test_clearing_pdf_url_deletes_cached_pdf(self):
-        self.table.get_item.return_value = {'Item': {
-            'spec_code': '9A',
-            'description': 'Old description',
-            'pdf_url': 'https://example.test/spec.pdf',
-            'pdf_s3_key': 'specs/9A_specsheet.pdf',
-        }}
-
+    def test_clearing_pdf_url_just_drops_the_field(self):
+        # No S3 object to clean up any more -- the PDF is never cached,
+        # so clearing pdf_url is a plain field removal on the item.
         response = self.save('')
 
         self.assertEqual(303, response['statusCode'])
-        self.s3.delete_object.assert_called_once_with(
-            Bucket=dashboard.SPEC_BUCKET_NAME,
-            Key='specs/9A_specsheet.pdf',
-        )
+        self.s3.delete_object.assert_not_called()
         self.s3.put_object.assert_not_called()
         self.table.put_item.assert_called_once_with(Item={
             'spec_code': '9A',
             'description': 'Updated description',
         })
 
-    def test_unchanged_pdf_url_keeps_cached_pdf(self):
+    def test_saving_pdf_url_writes_it_without_downloading(self):
         pdf_url = 'https://example.test/spec.pdf'
-        self.table.get_item.return_value = {'Item': {
-            'spec_code': '9A',
-            'description': 'Old description',
-            'pdf_url': pdf_url,
-            'pdf_s3_key': 'specs/9A_specsheet.pdf',
-        }}
 
         response = self.save(pdf_url)
 
@@ -88,7 +74,6 @@ class CatalogSaveTests(unittest.TestCase):
             'spec_code': '9A',
             'description': 'Updated description',
             'pdf_url': pdf_url,
-            'pdf_s3_key': 'specs/9A_specsheet.pdf',
         })
 
 
@@ -572,9 +557,9 @@ class SpecFilesJsonTests(unittest.TestCase):
 
 class SpecCatalogJsonTests(unittest.TestCase):
     """format_='json' is consumed by DoleFrontEnd's Label Verification ->
-    Spec Catalog page -- same DynamoDB scan/put/delete and PDF
-    download/cache logic as the HTML dashboard, just serialized instead of
-    rendered."""
+    Spec Catalog page -- same DynamoDB scan/put/delete logic as the HTML
+    dashboard, just serialized instead of rendered. The PDF itself is
+    never cached, so pdf_url passes straight through."""
 
     def setUp(self):
         self.table = Mock()
@@ -589,9 +574,9 @@ class SpecCatalogJsonTests(unittest.TestCase):
         self.addCleanup(self.dynamodb_patch.stop)
         self.addCleanup(self.s3_patch.stop)
 
-    def test_get_json_returns_items_with_pdf_preview_url(self):
+    def test_get_json_returns_items_with_pdf_url(self):
         self.table.scan.return_value = {'Items': [
-            {'spec_code': '9A', 'description': 'LIDL EU', 'pdf_url': 'https://example.test/9a.pdf', 'pdf_s3_key': 'specs/9A_specsheet.pdf'},
+            {'spec_code': '9A', 'description': 'LIDL EU', 'pdf_url': 'https://example.test/9a.pdf'},
         ]}
         response = dashboard.handle_catalog_get('token', {}, format_='json')
 
@@ -600,7 +585,7 @@ class SpecCatalogJsonTests(unittest.TestCase):
         body = json.loads(response['body'])
         self.assertEqual(1, len(body['items']))
         self.assertEqual('9A', body['items'][0]['spec_code'])
-        self.assertIsNotNone(body['items'][0]['pdf_preview_url'])
+        self.assertEqual('https://example.test/9a.pdf', body['items'][0]['pdf_url'])
 
     def test_save_json_missing_spec_code_returns_400(self):
         form = {'action': ['save'], 'spec_code': [''], 'description': ['x'], 'pdf_url': ['']}
@@ -610,7 +595,6 @@ class SpecCatalogJsonTests(unittest.TestCase):
         self.table.put_item.assert_not_called()
 
     def test_save_json_without_pdf_returns_success(self):
-        self.table.get_item.return_value = {'Item': {}}
         form = {'action': ['save'], 'spec_code': ['9a'], 'description': ['LIDL EU'], 'pdf_url': ['']}
         response = dashboard.handle_catalog_post('token', form, format_='json')
 

@@ -1,22 +1,23 @@
 """
 Replaces each spec's catalog description with the text transcribed from
-the solid-blue title block on the FIRST page of its own spec-sheet PDF
-(S3 specs/{code}_specsheet.pdf) -- e.g. a block reading "USA" / "DAYKA &
-HACKETT for SAM'S CLUB" / "6 x 1.36 kg (3 lbs) Punnets" / "Double sided
-labels" becomes the description "USA | DAYKA & HACKETT for SAM'S CLUB |
-6 x 1.36 kg (3 lbs) Punnets | Double sided labels".
+the solid-blue title block on the FIRST page of its own spec-sheet PDF,
+downloaded live from the Spec Catalog's own pdf_url (nothing is cached
+in S3) -- e.g. a block reading "USA" / "DAYKA & HACKETT for SAM'S CLUB"
+/ "6 x 1.36 kg (3 lbs) Punnets" / "Double sided labels" becomes the
+description "USA | DAYKA & HACKETT for SAM'S CLUB | 6 x 1.36 kg (3 lbs)
+Punnets | Double sided labels".
 
 Updates both tools/sync_spec_catalog.py's SPEC_ROWS (so a future full
 catalog re-sync keeps this description) and the live whatsapp-spec-catalog
 DynamoDB table directly (--no-live to skip that and only touch the local
-script). pdf_url/pdf_s3_key on existing DynamoDB items are left alone --
-only description is overwritten.
+script). pdf_url on existing DynamoDB items is left alone -- only
+description is overwritten.
 
 Usage:
   python tools/extract_title_block.py [--no-live] [SPEC_CODE ...]
 
-  With no spec codes, processes every spec that has a
-  specs/{code}_specsheet.pdf in S3.
+  With no spec codes, processes every spec catalog entry with a pdf_url
+  set.
 """
 import argparse
 import base64
@@ -33,7 +34,6 @@ import pymupdf
 
 PROFILE = "evertj-dev"
 REGION = "us-east-2"
-BUCKET_NAME = "dole-pallet-specs-2026-677513501349-us-east-2-an"
 TABLE_NAME = "whatsapp-spec-catalog"
 REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SYNC_SCRIPT_PATH = os.path.join(REPO_ROOT, "tools", "sync_spec_catalog.py")
@@ -57,9 +57,17 @@ PROMPT = (
 )
 
 
-def get_s3_client():
+def get_dynamodb_resource():
     session = boto3.Session(profile_name=PROFILE, region_name=REGION)
-    return session.client('s3')
+    return session.resource('dynamodb')
+
+
+def download_pdf(url):
+    req = urllib.request.Request(
+        url, headers={"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64)"}
+    )
+    with urllib.request.urlopen(req, timeout=30) as resp:
+        return resp.read()
 
 
 def get_gemini_api_key():
@@ -117,9 +125,14 @@ def render_first_page(pdf_bytes, dpi=RENDER_DPI):
         doc.close()
 
 
-def extract_description(code, api_key, s3_client):
-    obj = s3_client.get_object(Bucket=BUCKET_NAME, Key=f"specs/{code}_specsheet.pdf")
-    pdf_bytes = obj['Body'].read()
+def extract_description(code, api_key, dynamodb):
+    table = dynamodb.Table(TABLE_NAME)
+    item = table.get_item(Key={'spec_code': code}).get('Item')
+    pdf_url = item.get('pdf_url') if item else None
+    if not pdf_url:
+        raise RuntimeError(f"No pdf_url set for spec '{code}' in {TABLE_NAME}")
+
+    pdf_bytes = download_pdf(pdf_url)
     image_bytes = render_first_page(pdf_bytes)
 
     raw = call_gemini(image_bytes, PROMPT, api_key)
@@ -130,15 +143,15 @@ def extract_description(code, api_key, s3_client):
     return " | ".join(line.strip() for line in lines if line.strip())
 
 
-def find_cached_specs(s3_client):
-    specs = []
-    paginator = s3_client.get_paginator('list_objects_v2')
-    for page in paginator.paginate(Bucket=BUCKET_NAME, Prefix="specs/"):
-        for obj in page.get('Contents', []):
-            fname = obj['Key'].rsplit('/', 1)[-1]
-            if fname.endswith('_specsheet.pdf'):
-                specs.append(fname[:-len('_specsheet.pdf')])
-    return sorted(specs)
+def find_catalog_specs(dynamodb):
+    table = dynamodb.Table(TABLE_NAME)
+    items = []
+    resp = table.scan()
+    items.extend(resp.get('Items', []))
+    while 'LastEvaluatedKey' in resp:
+        resp = table.scan(ExclusiveStartKey=resp['LastEvaluatedKey'])
+        items.extend(resp.get('Items', []))
+    return sorted(item['spec_code'] for item in items if item.get('pdf_url'))
 
 
 DESCRIPTION_LINE_RE = re.compile(r'("spec_code":\s*"(?P<code>[^"]+)"[^}]*?"description":\s*")(?P<desc>(?:[^"\\]|\\.)*)(")')
@@ -162,7 +175,7 @@ def patch_sync_script(new_descriptions):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument('specs', nargs='*', help='Spec codes to process (default: every spec with a specs/{code}_specsheet.pdf in S3)')
+    parser.add_argument('specs', nargs='*', help='Spec codes to process (default: every spec catalog entry with a pdf_url set)')
     parser.add_argument('--no-live', action='store_true', help="Don't update the live whatsapp-spec-catalog DynamoDB table, only the local sync script")
     args = parser.parse_args()
 
@@ -172,15 +185,15 @@ def main():
         print(f"Failed to fetch Gemini API key from SSM: {e}", file=sys.stderr)
         sys.exit(1)
 
-    s3_client = get_s3_client()
-    specs = [c.upper() for c in args.specs] if args.specs else find_cached_specs(s3_client)
+    dynamodb = get_dynamodb_resource()
+    specs = [c.upper() for c in args.specs] if args.specs else find_catalog_specs(dynamodb)
 
     new_descriptions = {}
     failed = []
     for code in specs:
-        print(f"[{code}] rendering first page + transcribing title block...", file=sys.stderr)
+        print(f"[{code}] downloading PDF + transcribing title block...", file=sys.stderr)
         try:
-            desc = extract_description(code, api_key, s3_client)
+            desc = extract_description(code, api_key, dynamodb)
             print(f"[{code}] -> {desc}", file=sys.stderr)
             new_descriptions[code] = desc
         except Exception as e:

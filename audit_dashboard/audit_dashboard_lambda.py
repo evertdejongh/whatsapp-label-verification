@@ -561,14 +561,6 @@ def handle_audit_log(token, query_params, format_=None):
 # render_edit_row) once triggered.
 # ---------------------------------------------------------------------------
 
-def download_pdf(url):
-    req = urllib.request.Request(
-        url, headers={'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)'}
-    )
-    with urllib.request.urlopen(req, timeout=25) as resp:
-        return resp.read()
-
-
 def scan_spec_catalog():
     table = dynamodb.Table(SPEC_CATALOG_TABLE_NAME)
     resp = table.scan()
@@ -584,9 +576,8 @@ EDIT_FORM_ID = "catalog-edit-form"
 
 def render_view_row(token, item):
     spec_code = item.get('spec_code', '')
-    pdf_key = item.get('pdf_s3_key')
-    pdf_url = get_presigned_url(pdf_key)
-    pdf_cell = f"<a class='pill yes' href='{html_escape(open_file_link(token, pdf_key))}' target='_blank' rel='noopener'>PDF &#10003;</a>" if pdf_url else "<span class='pill no'>No PDF</span>"
+    pdf_url = item.get('pdf_url')
+    pdf_cell = f"<a class='pill yes' href='{html_escape(pdf_url)}' target='_blank' rel='noopener'>PDF &#10003;</a>" if pdf_url else "<span class='pill no'>No PDF</span>"
     return (
         f"<tr class='selectable' data-code='{html_escape(spec_code)}'>"
         f"<td>{html_escape(spec_code)}</td>"
@@ -682,7 +673,7 @@ def render_catalog(token, items, edit_item, adding_new, error):
     </tbody>
   </table>
   </div>
-  <div class="hint">Editing a PDF Source URL re-downloads and re-caches it; leaving it unchanged keeps the current PDF, clearing it removes the PDF.</div>
+  <div class="hint">The PDF Source URL is fetched live wherever it's needed (this dashboard, the WhatsApp spec-sheet reply, the allowed-table crop tool) -- nothing is cached in S3, so clearing it just removes the link.</div>
 """
     return page_shell("WhatsApp Label Verification - Spec Catalog", render_nav(token, 'catalog'), body, extra_script=ROW_SELECT_SCRIPT)
 
@@ -702,7 +693,6 @@ def handle_catalog_get(token, query_params, format_=None):
                 'spec_code': item.get('spec_code', ''),
                 'description': item.get('description', ''),
                 'pdf_url': item.get('pdf_url', ''),
-                'pdf_preview_url': get_presigned_url(item.get('pdf_s3_key')),
             }
             for item in items
         ]
@@ -731,11 +721,7 @@ def handle_catalog_post(token, form, format_=None):
         spec_code = form.get('spec_code', [''])[0].strip().upper()
         if spec_code:
             try:
-                existing = table.get_item(Key={'spec_code': spec_code}).get('Item') or {}
                 table.delete_item(Key={'spec_code': spec_code})
-                pdf_key = existing.get('pdf_s3_key')
-                if pdf_key:
-                    s3_client.delete_object(Bucket=SPEC_BUCKET_NAME, Key=pdf_key)
             except Exception as e:
                 logger.error(f"Failed to delete spec {spec_code}: {str(e)}")
                 if format_ == 'json':
@@ -757,26 +743,14 @@ def handle_catalog_post(token, form, format_=None):
             return html_response(render_catalog(token, items, edit_item=fallback_item, adding_new=True, error="Spec code is required."))
 
         try:
-            existing = table.get_item(Key={'spec_code': spec_code}).get('Item') or {}
-            existing_pdf_url = (existing.get('pdf_url') or '').strip()
-            pdf_s3_key = existing.get('pdf_s3_key')
-
-            if pdf_url != existing_pdf_url:
-                if pdf_url:
-                    pdf_bytes = download_pdf(pdf_url)
-                    s3_key = f"specs/{spec_code}_specsheet.pdf"
-                    s3_client.put_object(Bucket=SPEC_BUCKET_NAME, Key=s3_key, Body=pdf_bytes, ContentType='application/pdf')
-                    pdf_s3_key = s3_key
-                else:
-                    if pdf_s3_key:
-                        s3_client.delete_object(Bucket=SPEC_BUCKET_NAME, Key=pdf_s3_key)
-                    pdf_s3_key = None
-
+            # The PDF is never cached in S3 -- the catalog just stores the
+            # source URL, and every reader (dashboard "PDF" link,
+            # crop_allowed_table.py, the webhook's "send spec sheet" reply)
+            # fetches it live from there. One less copy to go stale, at the
+            # cost of needing that URL reachable whenever any of them runs.
             item = {'spec_code': spec_code, 'description': description}
             if pdf_url:
                 item['pdf_url'] = pdf_url
-            if pdf_s3_key:
-                item['pdf_s3_key'] = pdf_s3_key
 
             table.put_item(Item=item)
         except Exception as e:
