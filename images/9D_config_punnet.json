@@ -88,8 +88,8 @@
       "match_attribute": "LidlTranslations",
       "result_attribute": "VarietyGroupCode",
       "expected_source": "result:variety.VarietyGroupCode",
-      "min_score": 0.5,
-      "min_margin": 0.2
+      "min_score": 0.6,
+      "min_margin": 0.1
     }
   ],
   "logo_checks": [
