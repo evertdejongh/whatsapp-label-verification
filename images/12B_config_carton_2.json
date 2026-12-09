@@ -1,0 +1,77 @@
+{
+  "layout_agnostic": true,
+  "extract_fields": {
+    "Variety": "the variety name printed in large bold text directly beneath the 'GRAPES' heading (e.g. 'SUGRATHIRTYFIVE (AUTUMNCRISP®)'), including any trade name in brackets and trademark/registered symbol exactly as printed",
+    "GTIN": "the GTIN digits printed in the human-readable text beneath the top barcode, immediately after the '(01)' AI code -- transcribe only the digits that follow (01), excluding the parenthetical AI itself",
+    "LotNumber": "the code printed in the human-readable text beneath the top barcode, immediately after the '(10)' AI code -- transcribe only the characters that follow (10), excluding the parenthetical AI itself",
+    "HarvestDate": "the date printed in the black 'Harvest date' box (e.g. '09/03/26')",
+    "PTIBarcode": "the plain 13-digit number printed beneath the smaller, second barcode near the bottom of the label -- NOT the main GTIN barcode at the top of the label, and NOT preceded by any '(01)'/(10)/(13) AI code"
+  },
+  "field_checks": [
+    {
+      "field": "GTIN",
+      "name": "GTIN company prefix",
+      "expected_pattern": "^04064934"
+    },
+    {
+      "field": "LotNumber",
+      "name": "Lot number printed"
+    },
+    {
+      "field": "HarvestDate",
+      "name": "Harvest date format (mm/dd/yyyy)",
+      "expected_pattern": "^\\d{2}/\\d{2}/\\d{4}$"
+    }
+  ],
+  "full_label_checks": [
+    {
+      "name": "Commodity heading",
+      "pattern": "GRAPES"
+    },
+    {
+      "name": "Net weight line",
+      "pattern": "6\\s*X\\s*3\\s*LB\\s*=\\s*18\\s*LB"
+    },
+    {
+      "name": "US grade",
+      "pattern": "US\\s*#\\s*1"
+    },
+    {
+      "name": "Origin statement",
+      "pattern": "PRODUCT\\s+OF\\s+SOUTH\\s+AFRICA"
+    },
+    {
+      "name": "Packhouse address",
+      "pattern": "PERSEEL\\s*1,?\\s*DYASONSKLIP,?\\s*SOUTH\\s+AFRICA\\s*8800"
+    }
+  ],
+  "lookup_rules": [
+    {
+      "name": "Variety lookup",
+      "table": "whatsapp-variety",
+      "key": {
+        "VarietyName": "field:Variety"
+      },
+      "query": true,
+      "store_as": "variety"
+    }
+  ],
+  "color_tag_checks": [
+    {
+      "name": "PTI barcode matches variety color",
+      "variety_group_source": "result:variety.VarietyGroupCode",
+      "field": "PTIBarcode",
+      "tag_by_variety_group": {
+        "WS": "0066022002378",
+        "RS": "0066022002385"
+      }
+    }
+  ],
+  "logo_checks": [
+    {
+      "name": "Solid line above barcode (symbol complete)",
+      "description": "a solid, thick black horizontal bar/rule printed directly above the main barcode at the top of the label (the one with the '(01)'/'(13)'/'(10)' human-readable text beneath it) -- confirms the barcode symbol printed complete and wasn't truncated",
+      "require_color": false
+    }
+  ]
+}

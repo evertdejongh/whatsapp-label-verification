@@ -1,0 +1,118 @@
+{
+  "layout_agnostic": true,
+  "extract_fields": {
+    "PUC": null,
+    "GGN": "the 13-digit GGN number printed next to the 'GGN:' heading",
+    "Variety": "the full variety name printed next to the 'Variety' heading, including any trade name in brackets and trademark/registered symbol exactly as printed, e.g. 'SUGRATHIRTYFOUR (ADORA SEEDLESS®)'",
+    "VarietyGroup": "the English produce colour/group name printed beneath the commodity code and variety name (e.g. 'BLACK SEEDLESS', 'WHITE SEEDLESS', 'RED SEEDLESS')",
+    "Pack": null,
+    "InventoryCode": null,
+    "Brand": "the value printed next to the 'Brand/Mark' heading",
+    "BerrySize": "the value printed next to the 'Berry Size' heading",
+    "NettMass": "the value printed next to the 'Nett Mass' heading (e.g. '8.16KG')",
+    "InnerPackaging": "the value printed next to the 'Inner Packaging' heading (e.g. '6X3LB/1.36KG')"
+  },
+  "field_checks": [
+    {
+      "field": "GGN",
+      "name": "GGN",
+      "expected_pattern": "\\b\\d{13}\\b"
+    },
+    {
+      "field": "Pack",
+      "name": "Allowed Pack code",
+      "expected_pattern": "^G09D$"
+    },
+    {
+      "field": "InventoryCode",
+      "name": "Allowed Inventory code",
+      "expected_pattern": "^(3S|UM)$"
+    },
+    {
+      "field": "Brand",
+      "name": "Allowed Brand",
+      "expected_pattern": "^(SCBLK|SCRED|SCGRN)$"
+    },
+    {
+      "field": "BerrySize",
+      "name": "Allowed Berry Size",
+      "expected_pattern": "^XXL$"
+    },
+    {
+      "field": "NettMass",
+      "name": "Nett mass",
+      "expected_pattern": "^8\\.16\\s?KG$"
+    },
+    {
+      "field": "InnerPackaging",
+      "name": "Inner packaging",
+      "expected_pattern": "^6\\s?X\\s?3\\s?LB\\s?/\\s?1\\.36\\s?KG$"
+    }
+  ],
+  "full_label_checks": [
+    {
+      "name": "Commodity/Variety heading",
+      "pattern": "COMM\\s*:?.*VARIETY\\s*:?"
+    },
+    {
+      "name": "Pack heading",
+      "pattern": "PACK\\s*:"
+    },
+    {
+      "name": "Class/Cat heading",
+      "pattern": "CLASS\\s*/\\s*CAT"
+    },
+    {
+      "name": "Brand/Mark heading",
+      "pattern": "BRAND\\s*/\\s*MARK"
+    },
+    {
+      "name": "PUC heading",
+      "pattern": "PUC\\s*:"
+    },
+    {
+      "name": "Origin statement",
+      "pattern": "ORIGIN\\s*:?\\s*SOUTH\\s+AFRICA"
+    },
+    {
+      "name": "Supplier address",
+      "pattern": "DOLE\\s+SOUTH\\s+AFRICA\\s*\\(PTY\\)\\s*LTD\\s*,?\\s*26\\s+BELLA\\s+ROSA.{0,20}?,?\\s*ROSENPARK.{0,20}?,?\\s*BELLVILLE,?\\s*7530"
+    },
+    {
+      "name": "Supplier GLN",
+      "pattern": "GLN\\s*:?\\s*6009644340002"
+    }
+  ],
+  "lookup_rules": [
+    {
+      "name": "PUC / GGN cross-check",
+      "table": "whatsapp-puc",
+      "key": {
+        "PUC": "field:PUC"
+      },
+      "compare_attribute": "GGN",
+      "compare_zone": "GGN"
+    },
+    {
+      "name": "Variety lookup",
+      "table": "whatsapp-variety",
+      "key": {
+        "VarietyName": "field:Variety"
+      },
+      "query": true,
+      "store_as": "variety"
+    }
+  ],
+  "color_tag_checks": [
+    {
+      "name": "Variety group printed",
+      "variety_group_source": "result:variety.VarietyGroupCode",
+      "field": "VarietyGroup",
+      "tag_by_variety_group": {
+        "WS": "WHITE SEEDLESS",
+        "RS": "RED SEEDLESS",
+        "BS": "BLACK SEEDLESS"
+      }
+    }
+  ]
+}
