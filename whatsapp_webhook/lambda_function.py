@@ -63,7 +63,7 @@ GEMINI_MODEL = "gemini-3.5-flash-lite"
 # specs/{spec_code}_label_{suffix}.png -- a spec with neither file behaves
 # exactly as before. "Generic" is 15A's fallback design for an agent with no
 # dedicated reference photo of their own yet.
-LABEL_VARIANT_SUFFIXES = ["punnet", "punnet_mix", "33", "39", "5D", "WV", "XU", "YE", "Generic", "pallet", "big", "small"]
+LABEL_VARIANT_SUFFIXES = ["punnet", "punnet_mix", "33", "39", "5D", "WV", "XU", "YE", "Generic", "pallet", "big", "small", "carton_2"]
 
 # A variant can have more than one valid reference photo -- e.g. 1B's punnet
 # label comes in 4 packaging colors x 2 print-run layouts, all still in

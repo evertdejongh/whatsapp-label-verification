@@ -1,0 +1,83 @@
+{
+  "layout_agnostic": true,
+  "extract_fields": {
+    "Variety": "the variety name printed in large bold text directly beneath the 'GRAPES' heading (e.g. 'SHEEGENE 20 (ALLISON\u2122)'), including any trade name in brackets and trademark/registered symbol exactly as printed",
+    "GTIN": "the GTIN digits printed in the human-readable text beneath the top barcode, immediately after the '(01)' AI code -- transcribe only the digits that follow (01), excluding the parenthetical AI itself",
+    "LotNumber": "the code printed in the human-readable text beneath the top barcode, immediately after the '(10)' AI code -- transcribe only the characters that follow (10), excluding the parenthetical AI itself",
+    "PackDate": "the date printed in the black 'Pack date' box (e.g. 'SEP 3')",
+    "PTIBarcode": "the plain 13-digit number printed beneath the smaller, second barcode near the bottom of the label -- NOT the main GTIN barcode at the top of the label, and NOT preceded by any '(01)'/(10)/(13) AI code"
+  },
+  "field_checks": [
+    {
+      "field": "Variety",
+      "name": "Allowed Variety",
+      "expected_pattern": "^(SHEEGENE 20 \\(ALLISON\u2122\\)|IFG 68-175 \\(SWEET CELEBRATION\u2122\\)|CRIMSON SEEDLESS|SHEEGENE 13 \\(TIMCO\u2122\\)|SUGRATHIRTYFIVE \\(AUTUMNCRISP\u00ae\\)|IFG TEN \\(SWEET GLOBE\u2122\\))$"
+    },
+    {
+      "field": "GTIN",
+      "name": "GTIN company prefix",
+      "expected_pattern": "^04064934"
+    },
+    {
+      "field": "LotNumber",
+      "name": "Lot number printed"
+    },
+    {
+      "field": "PackDate",
+      "name": "Pack date format (mmm d)",
+      "expected_pattern": "^[A-Za-z]{3}\\s+\\d{1,2}$"
+    }
+  ],
+  "full_label_checks": [
+    {
+      "name": "Commodity heading",
+      "pattern": "GRAPES"
+    },
+    {
+      "name": "Net weight line",
+      "pattern": "6\\s*X\\s*3\\s*LB\\s*=\\s*18\\s*LB"
+    },
+    {
+      "name": "US grade",
+      "pattern": "US\\s*#\\s*1"
+    },
+    {
+      "name": "Origin statement",
+      "pattern": "PRODUCT\\s+OF\\s+SOUTH\\s+AFRICA"
+    },
+    {
+      "name": "Packhouse address",
+      "pattern": "PERSEEL\\s*1,?\\s*DYASONSKLIP,?\\s*SOUTH\\s+AFRICA\\s*8800"
+    }
+  ],
+  "lookup_rules": [
+    {
+      "name": "Variety lookup",
+      "table": "whatsapp-variety",
+      "key": {
+        "VarietyName": "field:Variety"
+      },
+      "query": true,
+      "store_as": "variety"
+    }
+  ],
+  "color_tag_checks": [
+    {
+      "name": "PTI barcode matches variety color",
+      "variety_group_source": "result:variety.VarietyGroupCode",
+      "field": "PTIBarcode",
+      "tag_by_variety_group": {
+        "WS": "6009644340514",
+        "BS": "6009644340521",
+        "RS": "6009644340507"
+      }
+    }
+  ],
+  "logo_checks": [
+    {
+      "name": "Solid line above barcode (symbol complete)",
+      "description": "a solid, thick black horizontal bar/rule printed directly above the main barcode at the top of the label (the one with the '(01)'/'(13)'/'(10)' human-readable text beneath it) -- confirms the barcode symbol printed complete and wasn't truncated",
+      "require_color": false
+    }
+  ]
+}

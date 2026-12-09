@@ -2,8 +2,9 @@
 Sanity check: for every spec's local {code}_config.json, verify each
 field_checks entry's expected_pattern actually matches the value(s) shown
 for that field on the LAST PAGE of that spec's own catalog spec-sheet PDF
-(S3 specs/{code}_specsheet.pdf) -- and, with --fix, rewrite expected_pattern
-to match the PDF instead of just reporting the mismatch.
+(downloaded live from the Spec Catalog's own pdf_url -- nothing is cached
+in S3) -- and, with --fix, rewrite expected_pattern to match the PDF
+instead of just reporting the mismatch.
 
 This exists because the engine never cross-checks a hard-coded
 expected_pattern against the document it's supposedly derived from -- a
@@ -38,7 +39,7 @@ Usage:
   python tools/check_allowed_vs_config.py [--fix] [SPEC_CODE ...]
 
   With no spec codes, checks/fixes every base spec that has both a
-  {code}_config.json locally and a specs/{code}_specsheet.pdf in S3. Pass
+  {code}_config.json locally and a pdf_url set in the Spec Catalog. Pass
   one or more spec codes to limit it to those. --fix rewrites
   expected_pattern in the local config file for any field that doesn't
   match the PDF -- review the diff and upload to S3 yourself afterwards,
@@ -59,7 +60,7 @@ import pymupdf
 
 PROFILE = "evertj-dev"
 REGION = "us-east-2"
-BUCKET_NAME = "dole-pallet-specs-2026-677513501349-us-east-2-an"
+CATALOG_TABLE_NAME = "whatsapp-spec-catalog"
 REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 IMAGES_DIR = os.path.join(REPO_ROOT, "images")
 
@@ -72,9 +73,17 @@ GEMINI_MODEL = "gemini-3.5-flash-lite"
 SPEC_CONFIG_RE = re.compile(r'^([A-Za-z0-9]+)_config\.json$')
 
 
-def get_s3_client():
+def get_dynamodb_resource():
     session = boto3.Session(profile_name=PROFILE, region_name=REGION)
-    return session.client('s3')
+    return session.resource('dynamodb')
+
+
+def download_pdf(url):
+    req = urllib.request.Request(
+        url, headers={"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64)"}
+    )
+    with urllib.request.urlopen(req, timeout=30) as resp:
+        return resp.read()
 
 
 def get_gemini_api_key():
@@ -180,16 +189,17 @@ def render_last_page(pdf_bytes, dpi=200):
         doc.close()
 
 
-def fetch_allowed_values(code, field_checks, api_key, s3_client):
+def fetch_allowed_values(code, field_checks, api_key, dynamodb):
     """Returns a dict mapping each field_checks field name to the list of
     allowed candidate value(s) read off the last page of that spec's
-    catalog spec-sheet PDF, or None if that spec has no PDF in the catalog
-    at all."""
-    try:
-        obj = s3_client.get_object(Bucket=BUCKET_NAME, Key=f"specs/{code}_specsheet.pdf")
-        pdf_bytes = obj['Body'].read()
-    except s3_client.exceptions.NoSuchKey:
+    catalog spec-sheet PDF, or None if that spec has no pdf_url in the
+    catalog at all."""
+    table = dynamodb.Table(CATALOG_TABLE_NAME)
+    item = table.get_item(Key={'spec_code': code}).get('Item')
+    pdf_url = item.get('pdf_url') if item else None
+    if not pdf_url:
         return None
+    pdf_bytes = download_pdf(pdf_url)
 
     image_bytes = render_last_page(pdf_bytes)
 
@@ -255,7 +265,7 @@ def fetch_allowed_values(code, field_checks, api_key, s3_client):
     return result
 
 
-def check_spec(code, api_key, s3_client, fix=False):
+def check_spec(code, api_key, dynamodb, fix=False):
     """Returns (mismatches, status, fixed_fields) where status is one of
     'no_pdf', 'no_checks', or 'ok'. fixed_fields is only populated when
     fix=True and is a list of (field, name, old_pattern, new_pattern)."""
@@ -269,7 +279,7 @@ def check_spec(code, api_key, s3_client, fix=False):
     if not field_checks:
         return [], 'no_checks', []
 
-    allowed_values = fetch_allowed_values(code, field_checks, api_key, s3_client)
+    allowed_values = fetch_allowed_values(code, field_checks, api_key, dynamodb)
     if allowed_values is None:
         return [], 'no_pdf', []
 
@@ -326,7 +336,7 @@ def main():
         print(f"Failed to fetch Gemini API key from SSM: {e}", file=sys.stderr)
         sys.exit(1)
 
-    s3_client = get_s3_client()
+    dynamodb = get_dynamodb_resource()
 
     all_mismatches = []
     all_fixed = []
@@ -335,7 +345,7 @@ def main():
     for code in specs:
         print(f"Checking {code}...", file=sys.stderr)
         try:
-            mismatches, status, fixed_fields = check_spec(code, api_key, s3_client, fix=args.fix)
+            mismatches, status, fixed_fields = check_spec(code, api_key, dynamodb, fix=args.fix)
         except FileNotFoundError:
             print(f"  No config found for {code}, skipping.", file=sys.stderr)
             continue
@@ -359,7 +369,7 @@ def main():
     print(f"\n{'=' * 60}")
     print(f"Checked {len(specs)} spec(s).")
     if no_pdf:
-        print(f"Skipped (no specs/{{code}}_specsheet.pdf found in S3): {', '.join(no_pdf)}")
+        print(f"Skipped (no pdf_url set in Spec Catalog): {', '.join(no_pdf)}")
     if no_checks:
         print(f"Skipped (no field_checks configured): {', '.join(no_checks)}")
     if errored:
