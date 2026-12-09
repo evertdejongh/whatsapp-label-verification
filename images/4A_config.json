@@ -1,0 +1,73 @@
+{
+  "layout_agnostic": true,
+  "extract_fields": {
+    "PUC": null,
+    "Pack": null,
+    "Variety": "the full variety name printed next to the 'Variety' heading, including any trade name in brackets and trademark symbol exactly as printed (e.g. 'IFG TEN (SWEET GLOBE™)')",
+    "VarietyGroupLine": "the short produce/variety-group name printed in English beneath the Commodity/Variety heading row, next to the commodity name (e.g. 'WHITE SEEDLESS', 'RED SEEDLESS') -- NOT the commodity name itself (e.g. 'GRAPES')",
+    "InventoryCode": "the value printed next to the 'Inv. Code' heading",
+    "Brand": "the value printed next to the 'Brand/Mark' heading",
+    "BerrySize": "the value printed next to the 'Berry Size' heading (e.g. 'L', 'XL')",
+    "GGN": "the 13-digit GGN number printed next to the 'GGN :' heading near the bottom of the label"
+  },
+  "field_checks": [
+    {
+      "field": "Pack",
+      "name": "Allowed Pack code",
+      "expected_pattern": "^A55D$"
+    },
+    {
+      "field": "InventoryCode",
+      "name": "Allowed Inventory code",
+      "expected_pattern": "^W1$"
+    },
+    {
+      "field": "Brand",
+      "name": "Allowed Brand",
+      "expected_pattern": "^BLACK$"
+    },
+    {
+      "field": "BerrySize",
+      "name": "Allowed Berry Size",
+      "expected_pattern": "^(L|XL)$"
+    }
+  ],
+  "full_label_checks": [
+    {
+      "name": "Supplier GLN",
+      "pattern": "6009644340002"
+    }
+  ],
+  "lookup_rules": [
+    {
+      "name": "PUC / GGN cross-check",
+      "table": "whatsapp-puc",
+      "key": {
+        "PUC": "field:PUC"
+      },
+      "compare_attribute": "GGN",
+      "compare_zone": "GGN"
+    },
+    {
+      "name": "Variety lookup",
+      "table": "whatsapp-variety",
+      "key": {
+        "VarietyName": "field:Variety"
+      },
+      "query": true,
+      "store_as": "variety"
+    }
+  ],
+  "color_tag_checks": [
+    {
+      "name": "Variety group printed",
+      "variety_group_source": "result:variety.VarietyGroupCode",
+      "field": "VarietyGroupLine",
+      "tag_by_variety_group": {
+        "WS": "WHITE SEEDLESS",
+        "RS": "RED SEEDLESS",
+        "BS": "BLACK SEEDLESS"
+      }
+    }
+  ]
+}
