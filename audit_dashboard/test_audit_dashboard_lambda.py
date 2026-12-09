@@ -278,6 +278,69 @@ class SpecFilesTests(unittest.TestCase):
         self.assertIn('Invalid JSON', response['body'])
 
 
+class SpecsCombinedViewTests(unittest.TestCase):
+    """Spec Catalog was folded into the Specs (formerly Spec Files) tab --
+    these cover the catalog-editing actions now reachable from there, and
+    that a catalog-only spec (no files yet) still shows up."""
+
+    def setUp(self):
+        self.s3 = Mock()
+        self.s3_patch = patch.object(dashboard, 's3_client', self.s3)
+        self.s3_patch.start()
+        self.addCleanup(self.s3_patch.stop)
+
+        self.table = Mock()
+        self.dynamodb = Mock()
+        self.dynamodb.Table.return_value = self.table
+        self.dynamodb_patch = patch.object(dashboard, 'dynamodb', self.dynamodb)
+        self.dynamodb_patch.start()
+        self.addCleanup(self.dynamodb_patch.stop)
+
+    def test_save_catalog_writes_item_and_redirects_to_spec(self):
+        form = {
+            'action': ['save_catalog'],
+            'spec': ['9a'],
+            'description': ['LIDL EU'],
+            'pdf_url': ['https://example.test/9a.pdf'],
+        }
+        response = dashboard.handle_files_post('token', form)
+
+        self.assertEqual(303, response['statusCode'])
+        self.assertIn('spec=9A', response['headers']['Location'])
+        self.table.put_item.assert_called_once_with(Item={
+            'spec_code': '9A',
+            'description': 'LIDL EU',
+            'pdf_url': 'https://example.test/9a.pdf',
+        })
+
+    def test_save_catalog_without_pdf_omits_field(self):
+        form = {'action': ['save_catalog'], 'spec': ['9A'], 'description': ['LIDL EU'], 'pdf_url': ['']}
+        response = dashboard.handle_files_post('token', form)
+
+        self.assertEqual(303, response['statusCode'])
+        self.table.put_item.assert_called_once_with(Item={'spec_code': '9A', 'description': 'LIDL EU'})
+
+    def test_delete_catalog_deletes_item_only(self):
+        form = {'action': ['delete_catalog'], 'spec': ['9a']}
+        response = dashboard.handle_files_post('token', form)
+
+        self.assertEqual(303, response['statusCode'])
+        self.table.delete_item.assert_called_once_with(Key={'spec_code': '9A'})
+        self.s3.delete_object.assert_not_called()
+
+    def test_catalog_only_spec_appears_with_empty_file_group(self):
+        self.s3.list_objects_v2.return_value = {'Contents': []}
+        self.table.scan.return_value = {'Items': [
+            {'spec_code': '21A', 'description': 'NEW RETAILER', 'pdf_url': 'https://example.test/21a.pdf'},
+        ]}
+        response = dashboard.handle_files_get('token', {'spec': '21A'}, format_=None)
+
+        self.assertEqual(200, response['statusCode'])
+        self.assertIn('21A', response['body'])
+        self.assertIn('NEW RETAILER', response['body'])
+        self.assertIn('No files for this spec yet.', response['body'])
+
+
 class AuditLogJsonTests(unittest.TestCase):
     """format_='json' is consumed by DoleFrontEnd's Label Verification
     section -- same handler, same DynamoDB query, just serialized instead of

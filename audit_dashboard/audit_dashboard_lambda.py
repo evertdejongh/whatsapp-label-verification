@@ -349,9 +349,8 @@ def render_nav(token, active):
     token_qs = html_escape(token)
     return f"""<div class="nav">
     <a href="?token={token_qs}&view=audit" class="{'active' if active == 'audit' else ''}">Audit Log</a>
-    <a href="?token={token_qs}&view=catalog" class="{'active' if active == 'catalog' else ''}">Spec Catalog</a>
     <a href="?token={token_qs}&view=tables" class="{'active' if active == 'tables' else ''}">Reference Tables</a>
-    <a href="?token={token_qs}&view=files" class="{'active' if active == 'files' else ''}">Spec Files</a>
+    <a href="?token={token_qs}&view=files" class="{'active' if active == 'files' else ''}">Specs</a>
     <a href="?token={token_qs}&view=sanity" class="{'active' if active == 'sanity' else ''}">Config Sanity</a>
   </div>"""
 
@@ -1239,6 +1238,16 @@ def group_spec_files(files):
     return groups
 
 
+def with_catalog_only_groups(groups, catalog_items):
+    """A spec can exist in the catalog (description/pdf_url set) before any
+    file has ever been uploaded for it -- give it an empty group so it still
+    shows up as a chip/section instead of being invisible until its first
+    file lands."""
+    for code in catalog_items:
+        groups.setdefault(code, [])
+    return groups
+
+
 ALL_SPECS = "__all__"
 
 
@@ -1365,14 +1374,63 @@ def render_upload_form(token, spec_value):
 """
 
 
-def render_files(token, groups, spec_code, edit_key, edit_error, edit_content_override, descriptions, page_error=None):
+def render_catalog_section(token, spec_code, catalog_item):
+    """Inline replacement for the old standalone Spec Catalog tab: the same
+    description/pdf_url fields, edited and deleted right here on the spec's
+    own page instead of a separate tab -- one less place to look for a
+    spec's whole picture (metadata + files)."""
     token_esc = html_escape(token)
+    spec_esc = html_escape(spec_code)
+    description = catalog_item.get('description', '') if catalog_item else ''
+    pdf_url = catalog_item.get('pdf_url', '') if catalog_item else ''
+
+    delete_button = ""
+    if catalog_item:
+        delete_button = f"""
+      <form method="post" style="margin-top:8px" onsubmit="return confirm('Delete the catalog entry for {spec_esc}? Its files are not affected.')">
+        <input type="hidden" name="token" value="{token_esc}">
+        <input type="hidden" name="view" value="files">
+        <input type="hidden" name="action" value="delete_catalog">
+        <input type="hidden" name="spec" value="{spec_esc}">
+        <button type="submit" class="btn danger">Delete catalog entry</button>
+      </form>"""
+
+    return f"""
+  <div class="wrap" style="margin-bottom:14px;padding:12px">
+    <form method="post" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+      <input type="hidden" name="token" value="{token_esc}">
+      <input type="hidden" name="view" value="files">
+      <input type="hidden" name="action" value="save_catalog">
+      <input type="hidden" name="spec" value="{spec_esc}">
+      <input type="text" name="description" value="{html_escape(description)}" placeholder="Description" style="flex:1;min-width:220px">
+      <input type="text" name="pdf_url" value="{html_escape(pdf_url)}" placeholder="PDF Source URL (blank = no PDF)" style="flex:2;min-width:280px">
+      <button type="submit" class="btn primary">Save</button>
+    </form>
+    {delete_button}
+  </div>"""
+
+
+def render_jump_to_spec_form(token):
+    token_esc = html_escape(token)
+    return f"""
+  <form method="get" style="display:flex;gap:8px;align-items:center;margin-bottom:14px">
+    <input type="hidden" name="token" value="{token_esc}">
+    <input type="hidden" name="view" value="files">
+    <input type="text" name="spec" placeholder="Spec code (e.g. 21A)" style="width:160px">
+    <button type="submit" class="btn">Open / create spec</button>
+  </form>"""
+
+
+def render_files(token, groups, spec_code, edit_key, edit_error, edit_content_override, catalog_items, page_error=None):
+    token_esc = html_escape(token)
+    descriptions = {code: item.get('description', '') for code, item in catalog_items.items()}
     selector = render_spec_selector(token, groups, spec_code, descriptions)
     page_error_html = f"<div class='error'>{html_escape(page_error)}</div>" if page_error else ""
 
     if spec_code == ALL_SPECS:
         total_files = sum(len(v) for v in groups.values())
         description_banner = (
+            render_jump_to_spec_form(token) +
             f"<div class='sub' style='font-size:15px;font-weight:600;color:#1f2430'>"
             f"All specs &mdash; {len(groups)} spec(s), {total_files} file(s)</div>"
         )
@@ -1393,13 +1451,11 @@ def render_files(token, groups, spec_code, edit_key, edit_error, edit_content_ov
     else:
         spec_files = sorted(groups.get(spec_code, []), key=lambda f: f['filename'])
 
-        spec_description = descriptions.get(spec_code, '')
         description_banner = ""
         if spec_code:
             description_banner = (
-                f"<div class='sub' style='font-size:15px;font-weight:600;color:#1f2430'>"
-                f"{html_escape(spec_code)} &mdash; {html_escape(spec_description) if spec_description else '<i>no Spec Catalog description on file</i>'}"
-                f"</div>"
+                f"<div class='sub' style='font-size:15px;font-weight:600;color:#1f2430;margin-bottom:8px'>{html_escape(spec_code)}</div>"
+                + render_catalog_section(token, spec_code, catalog_items.get(spec_code))
             )
 
         has_config = any(f['filename'] == f"{spec_code}_config.json" for f in spec_files)
@@ -1438,15 +1494,24 @@ def render_files(token, groups, spec_code, edit_key, edit_error, edit_content_ov
     return page_shell("WhatsApp Label Verification - Spec Files", render_nav(token, 'files'), body, extra_script=FILES_SCRIPT)
 
 
+def load_spec_catalog_items():
+    """Full catalog rows keyed by spec_code (description + pdf_url). Used to
+    merge catalog-only specs (a code that's been registered but has no S3
+    files uploaded yet) into the Specs view, and to power that view's inline
+    catalog edit form -- the Specs tab is now the only place either is
+    edited, Spec Catalog having been folded into it."""
+    try:
+        return {item.get('spec_code', ''): item for item in scan_spec_catalog()}
+    except Exception as e:
+        logger.error(f"Failed to load spec catalog items: {str(e)}")
+        return {}
+
+
 def load_spec_descriptions():
     """Reuses the Spec Catalog table's own `description` field (e.g. "BIEDRONKA
     | 4.5kg Paper Bags | 2026 | V1.0") so the Spec Files tab can show which
     retailer/product a spec code actually is, instead of just a bare code."""
-    try:
-        return {item.get('spec_code', ''): item.get('description', '') for item in scan_spec_catalog()}
-    except Exception as e:
-        logger.error(f"Failed to load spec catalog descriptions: {str(e)}")
-        return {}
+    return {code: item.get('description', '') for code, item in load_spec_catalog_items().items()}
 
 
 def handle_files_get(token, query_params, format_=None):
@@ -1495,16 +1560,19 @@ def handle_files_get(token, query_params, format_=None):
         logger.error(f"Failed to list spec files: {str(e)}")
         return text_response(500, f'Error listing spec files: {str(e)}')
 
-    groups = group_spec_files(files)
+    catalog_items = load_spec_catalog_items()
+    groups = with_catalog_only_groups(group_spec_files(files), catalog_items)
+
     # Opening the tab fresh (no ?spec= given) used to auto-select whichever
     # spec sorted first ("00") -- confusing, since that's not actually a
     # meaningful default, just an accident of sort order. Land on the
     # all-specs view instead, same place re-clicking the active chip goes.
-    spec_code = query_params.get('spec', '').strip() or ALL_SPECS
+    spec_code_raw = query_params.get('spec', '').strip()
+    spec_code = spec_code_raw if spec_code_raw == ALL_SPECS else spec_code_raw.upper()
+    spec_code = spec_code or ALL_SPECS
 
     edit_key = query_params.get('edit', '').strip() or None
-    descriptions = load_spec_descriptions()
-    html = render_files(token, groups, spec_code, edit_key=edit_key, edit_error=None, edit_content_override=None, descriptions=descriptions)
+    html = render_files(token, groups, spec_code, edit_key=edit_key, edit_error=None, edit_content_override=None, catalog_items=catalog_items)
     return html_response(html)
 
 
@@ -1514,6 +1582,44 @@ def handle_files_post(token, form, format_=None):
     files_qs = f"?token={urllib.parse.quote(token)}&view=files"
     if spec_code:
         files_qs += f"&spec={urllib.parse.quote(spec_code)}"
+
+    if action == 'save_catalog':
+        spec_code_upper = spec_code.upper()
+        description = form.get('description', [''])[0].strip()
+        pdf_url = form.get('pdf_url', [''])[0].strip()
+        error = None
+        if not spec_code_upper:
+            error = 'Spec code is required.'
+        else:
+            item = {'spec_code': spec_code_upper, 'description': description}
+            if pdf_url:
+                item['pdf_url'] = pdf_url
+            try:
+                dynamodb.Table(SPEC_CATALOG_TABLE_NAME).put_item(Item=item)
+            except Exception as e:
+                logger.error(f"Failed to save catalog entry for {spec_code_upper}: {str(e)}")
+                error = str(e)
+
+        if format_ == 'json':
+            if error:
+                return json_response({'error': error}, status=400 if error == 'Spec code is required.' else 500)
+            return json_response({'success': True})
+        redirect_qs = f"?token={urllib.parse.quote(token)}&view=files"
+        if spec_code_upper:
+            redirect_qs += f"&spec={urllib.parse.quote(spec_code_upper)}"
+        return redirect_response(redirect_qs)
+
+    if action == 'delete_catalog':
+        if spec_code:
+            try:
+                dynamodb.Table(SPEC_CATALOG_TABLE_NAME).delete_item(Key={'spec_code': spec_code.upper()})
+            except Exception as e:
+                logger.error(f"Failed to delete catalog entry for {spec_code}: {str(e)}")
+                if format_ == 'json':
+                    return json_response({'error': str(e)}, status=500)
+        if format_ == 'json':
+            return json_response({'success': True})
+        return redirect_response(files_qs)
 
     if action == 'delete':
         key = form.get('key', [''])[0]
@@ -1562,10 +1668,11 @@ def handle_files_post(token, form, format_=None):
                 files = list_spec_files()
             except Exception:
                 files = []
-            groups = group_spec_files(files)
+            catalog_items = load_spec_catalog_items()
+            groups = with_catalog_only_groups(group_spec_files(files), catalog_items)
             html = render_files(
                 token, groups, spec_code, edit_key=None, edit_error=None, edit_content_override=None,
-                descriptions=load_spec_descriptions(), page_error=upload_error
+                catalog_items=catalog_items, page_error=upload_error
             )
             return html_response(html)
 
@@ -1586,10 +1693,11 @@ def handle_files_post(token, form, format_=None):
                 files = list_spec_files()
             except Exception:
                 files = []
-            groups = group_spec_files(files)
+            catalog_items = load_spec_catalog_items()
+            groups = with_catalog_only_groups(group_spec_files(files), catalog_items)
             html = render_files(
                 token, groups, spec_code, edit_key=key, edit_error=f"Invalid JSON: {str(e)}",
-                edit_content_override=content, descriptions=load_spec_descriptions()
+                edit_content_override=content, catalog_items=catalog_items
             )
             return html_response(html)
         except Exception as e:
