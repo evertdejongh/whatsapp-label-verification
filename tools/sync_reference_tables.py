@@ -1,16 +1,14 @@
 """
 Loads the Variety / VarietyGroup / IANNumbers / REWE-combinations / agent-
 address / EDEKA-GTIN reference tables (used for cross-checking scanned label
-values, e.g. PUC -> GGN) into DynamoDB. Variety, VarietyGroup, IANNumbers and
-the agent addresses are read directly from their live Clarion TPS files;
-REWE combinations are hardcoded (see the comment above
-REWE_COMBINATION_ROWS); EDEKA GTINs are read from EdekaGTINs.xlsx in the repo
-root (absorbed from the former standalone tools/sync_edeka_gtins.py so every
-reference table refreshes from one script/one run).
+values, e.g. PUC -> GGN) into DynamoDB. Variety, VarietyGroup, IANNumbers,
+EDEKA GTINs, and the agent addresses are all read directly from their live
+Clarion TPS files; REWE combinations are hardcoded (see the comment above
+REWE_COMBINATION_ROWS).
 whatsapp-puc and whatsapp-commodity are deliberately NOT handled here --
 see the comment above sync_rewe_combinations() for why. Idempotent/safe to
-re-run whenever the underlying Clarion data (or EdekaGTINs.xlsx) changes --
-same pattern as sync_spec_catalog.py.
+re-run whenever the underlying Clarion data changes -- same pattern as
+sync_spec_catalog.py.
 
 Usage:
     python tools/sync_reference_tables.py
@@ -20,7 +18,6 @@ import os
 
 import boto3
 from botocore.exceptions import ClientError
-from openpyxl import load_workbook
 from striprtf.striprtf import rtf_to_text
 
 from tpsread import TPS
@@ -98,7 +95,7 @@ IAN_NUMBERS_TABLE = "whatsapp-ian-numbers"
 REWE_COMBINATIONS_TABLE = "whatsapp-rewe-combinations"
 AGENT_ADDRESSES_TABLE = "whatsapp-agent-addresses"
 EDEKA_GTINS_TABLE = "whatsapp-edeka-gtins"
-EDEKA_GTINS_XLSX_PATH = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "EdekaGTINs.xlsx")
+EDEKA_GTINS_TPS_PATH = os.path.join(TPS_DATA_DIR, "EdekaGTINS.tps")
 
 # Agent/importer codes are unique across every country that uses this table
 # (confirmed by the user), so one shared table + one flat "Code" key covers
@@ -474,31 +471,24 @@ def sync_general_agents():
     print(f"{AGENT_ADDRESSES_TABLE}: loaded {count} general-agent rows (from Customers.TPS).")
 
 
-def clean_xlsx_field(value):
-    if value is None:
-        return ""
-    return str(value).strip()
-
-
 def sync_edeka_gtins():
-    # Absorbed from the former standalone tools/sync_edeka_gtins.py so every
-    # reference table refreshes in one run. Each source row identifies one
-    # EDEKA SKU by VarietyGroupCode + VarietyCode (often blank -- EDEKA
-    # doesn't always care which specific variety within a group) +
-    # InventoryCode + Pack, and carries that SKU's punnet GTIN and/or carton
-    # GTIN (either can be blank -- not every SKU ships both pack types).
-    # Neither GTIN column is usable as a hash key on its own (both can be
-    # blank, and the webhook doesn't do a keyed GetItem against this table --
-    # see lambda_function.py's lookup_rules "scan_match": a punnet label
-    # prints no Pack/InventoryCode to key off of, only the barcode and the
-    # variety name, so the engine scans the whole table matching
-    # GTINpunnet/GTINcarton + VarietyGroupCode instead). The synthetic
-    # "lookup_key" exists only to satisfy DynamoDB's hash-key requirement and
-    # give the dashboard's Reference Tables tab a stable row identity -- same
-    # role as IAN Numbers' lookup_key, but unlike that table, nothing ever
-    # does a GetItem against it. Source is EdekaGTINs.xlsx in the repo root,
-    # not a Clarion TPS file -- EDEKA SKUs aren't part of the live DoleLabels
-    # data, just a spreadsheet the user maintains by hand.
+    # Each source row identifies one EDEKA SKU by VarietyGroupCode +
+    # VarietyCode (often blank -- EDEKA doesn't always care which specific
+    # variety within a group) + InventoryCode + Pack, and carries that SKU's
+    # punnet GTIN and/or carton GTIN (either can be blank -- not every SKU
+    # ships both pack types). Neither GTIN column is usable as a hash key on
+    # its own (both can be blank, and the webhook doesn't do a keyed GetItem
+    # against this table -- see lambda_function.py's lookup_rules
+    # "scan_match": a punnet label prints no Pack/InventoryCode to key off
+    # of, only the barcode and the variety name, so the engine scans the
+    # whole table matching GTINpunnet/GTINcarton + VarietyGroupCode instead).
+    # The synthetic "lookup_key" exists only to satisfy DynamoDB's hash-key
+    # requirement and give the dashboard's Reference Tables tab a stable row
+    # identity -- same role as IAN Numbers' lookup_key, but unlike that
+    # table, nothing ever does a GetItem against it. Reads EdekaGTINS.tps
+    # directly (Clarion's live source, same TPS_DATA_DIR as the other
+    # TPS-backed tables) -- this used to be a hand-maintained EdekaGTINs.xlsx
+    # until EDEKA SKUs got their own table in the live DoleLabels data.
     ensure_table(
         EDEKA_GTINS_TABLE,
         key_schema=[{"AttributeName": "lookup_key", "KeyType": "HASH"}],
@@ -506,23 +496,17 @@ def sync_edeka_gtins():
     )
     table = dynamodb.Table(EDEKA_GTINS_TABLE)
     delete_all_items(table, ["lookup_key"])
-
-    wb = load_workbook(EDEKA_GTINS_XLSX_PATH, data_only=True)
-    ws = wb["EdekaGTINs"]
-    rows = list(ws.iter_rows(values_only=True))
-    header, data_rows = rows[0], rows[1:]
-    # Varietygroup, Varietycode, Sizecount, Invcode, Brand, Pack, Gtinpunnet, Gtincarton
-    col = {name: i for i, name in enumerate(header)}
+    tps = TPS(EDEKA_GTINS_TPS_PATH, encoding=TPS_ENCODING, cached=True, check=True, current_tablename="UNNAMED")
 
     count, skipped = 0, 0
     with table.batch_writer(overwrite_by_pkeys=["lookup_key"]) as batch:
-        for row in data_rows:
-            variety_group = clean_xlsx_field(row[col["Varietygroup"]]).upper()
-            variety_code = clean_xlsx_field(row[col["Varietycode"]]).upper()
-            inv_code = clean_xlsx_field(row[col["Invcode"]]).upper()
-            pack = clean_xlsx_field(row[col["Pack"]]).upper()
-            gtin_punnet = clean_xlsx_field(row[col["Gtinpunnet"]])
-            gtin_carton = clean_xlsx_field(row[col["Gtincarton"]])
+        for r in tps:
+            variety_group = clean_tps_field(r.get("b'EDE:VARIETYGROUP'")).upper()
+            variety_code = clean_tps_field(r.get("b'EDE:VARIETYCODE'")).upper()
+            inv_code = clean_tps_field(r.get("b'EDE:INVCODE'")).upper()
+            pack = clean_tps_field(r.get("b'EDE:PACK'")).upper()
+            gtin_punnet = clean_tps_field(r.get("b'EDE:GTINPUNNET'"))
+            gtin_carton = clean_tps_field(r.get("b'EDE:GTINCARTON'"))
 
             if not variety_group or not inv_code or not pack:
                 skipped += 1
@@ -539,12 +523,12 @@ def sync_edeka_gtins():
             }
             if variety_code:
                 item["VarietyCode"] = variety_code
-            brand = clean_xlsx_field(row[col["Brand"]])
+            brand = clean_tps_field(r.get("b'EDE:BRAND'"))
             if brand:
                 item["Brand"] = brand
-            size_count = row[col["Sizecount"]]
-            if size_count not in (None, ""):
-                item["SizeCount"] = str(size_count)
+            size_count = clean_tps_field(r.get("b'EDE:SIZECOUNT'"))
+            if size_count:
+                item["SizeCount"] = size_count
             if gtin_punnet:
                 item["GTINpunnet"] = gtin_punnet
             if gtin_carton:
