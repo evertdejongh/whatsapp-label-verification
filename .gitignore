@@ -5,3 +5,12 @@ __pycache__/
 *_deploy*.zip
 webhook-reference-tables-policy.json
 regex_test.txt
+grower_portal/infra/cognito.env
+grower_portal/infra/api.env
+grower_portal/*.zip
+grower_portal/*-policy.json
+grower_portal/*-trust-policy.json
+grower_portal/infra/*-policy.json
+grower_portal/frontend/.env*.local
+grower_portal/frontend/node_modules/
+grower_portal/frontend/build/
