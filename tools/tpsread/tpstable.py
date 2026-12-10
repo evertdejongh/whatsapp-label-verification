@@ -121,9 +121,21 @@ class TpsTable:
     @property
     def iscomplete(self):
         # TODO check all parts complete
-        if self.name != '':
-            self.get_definition()
-            return True
+        # A table whose TABLE_NAME record has been seen but whose
+        # TABLE_DEFINITION record hasn't (yet, or ever -- e.g. a stray/system
+        # table number in a multi-table TPS file like Customers.TPS) used to
+        # crash the whole read here: get_definition() parses an empty byte
+        # string and raises construct.core.FieldError ("expected 2, found
+        # 0") instead of just reporting "not complete yet". Guarding on
+        # self.definition_bytes first, and catching a parse failure, lets
+        # the caller's scan keep going (over more pages, where the real
+        # definition may still turn up) instead of aborting outright.
+        if self.name != '' and self.definition_bytes:
+            try:
+                self.get_definition()
+                return True
+            except Exception:
+                return False
         else:
             return False
 

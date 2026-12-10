@@ -80,6 +80,7 @@ INVCODE_TPS_PATH = os.path.join(TPS_DATA_DIR, "InvCode.TPS")
 VARIETIES_TPS_PATH = os.path.join(TPS_DATA_DIR, "Varieties.TPS")
 VARGRPS_TPS_PATH = os.path.join(TPS_DATA_DIR, "VarGrps.TPS")
 IAN_TPS_PATH = os.path.join(TPS_DATA_DIR, "ian.TPS")
+EDEKA_GTINS_TPS_PATH = os.path.join(TPS_DATA_DIR, "EdekaGTINS.tps")
 # Commodities.TPS was tried and dropped: tpsread can't parse it (its header
 # carries what looks like an offset array none of the single-table files
 # here have, suggesting multiple logical tables packed into the one
@@ -95,7 +96,6 @@ IAN_NUMBERS_TABLE = "whatsapp-ian-numbers"
 REWE_COMBINATIONS_TABLE = "whatsapp-rewe-combinations"
 AGENT_ADDRESSES_TABLE = "whatsapp-agent-addresses"
 EDEKA_GTINS_TABLE = "whatsapp-edeka-gtins"
-EDEKA_GTINS_TPS_PATH = os.path.join(TPS_DATA_DIR, "EdekaGTINS.tps")
 
 # Agent/importer codes are unique across every country that uses this table
 # (confirmed by the user), so one shared table + one flat "Code" key covers
@@ -427,13 +427,16 @@ def sync_agent_addresses():
 def sync_general_agents():
     # Non-India agent/importer codes (Malaysia's 17A and onward) -- same
     # table, same Code/ImporterName/AddressLines shape as the India loader
-    # above, just a different source table (Customers.TPS: CUS:CODE,
-    # CUS:CUSTOMER, CUS:ADDRESS1-4, no FSSAI). "Customer" is a short internal
-    # nickname (e.g. "CHOP TONG"), not what's printed on a real label --
-    # Address1 carries the full legal company name instead (confirmed
-    # against a real 17A photo: agent "5K"'s Address1 "T&T FRESH SDN BHD" is
-    # exactly what the label prints), so Address1 feeds ImporterName via the
-    # same split_name_and_address() used for India, not CUS:CUSTOMER.
+    # above, just a different source table. Customers.TPS used to split
+    # ImporterName out of a combined name+address CUS:ADDRESS1 field (via
+    # split_name_and_address(), same as the India loader) because
+    # CUS:CUSTOMER only held a short internal nickname -- as of 2026-12-10
+    # the live table carries the real company name directly in CUS:CUSTOMER
+    # and a single clean CUS:ADDRESS field (no more ADDRESS1-4), confirmed
+    # against live data (e.g. code "WK" -> CUS:CUSTOMER "FRUITACE MARKETING
+    # SDN BHD", CUS:ADDRESS "SUBLOT 31-32 LRG 7A DEMAK LAUT INDUSTRIAL PARK
+    # JALAN BAKO PETRA JAYA 93050 KUCHING"), so no splitting is needed here
+    # anymore.
     #
     # Runs after sync_agent_addresses() (same order as before this read from
     # TPS directly) so Customers.TPS wins on the one known Code overlap
@@ -457,11 +460,19 @@ def sync_general_agents():
             code = normalize_key_text(clean_tps_field(r.get("b'CUS:CODE'")))
             if not code:
                 continue
-            address1 = clean_tps_field(r.get("b'CUS:ADDRESS1'"))
-            address2 = clean_tps_field(r.get("b'CUS:ADDRESS2'"))
-            address3 = clean_tps_field(r.get("b'CUS:ADDRESS3'"))
-            address4 = clean_tps_field(r.get("b'CUS:ADDRESS4'"))
-            importer_name, address_lines = split_name_and_address(address1, address2, address3, address4)
+            importer_name = clean_tps_field(r.get("b'CUS:CUSTOMER'"))
+            address_lines = clean_tps_field(r.get("b'CUS:ADDRESS'"))
+            if address_lines == "*":
+                # "*" is a Clarion sentinel for "no address set on this
+                # row, see the other entry for this code" -- confirmed
+                # 2026-12-10 on code "WK", which has a second, placeholder
+                # row ("DOLE SOURCING - FRUITACE MARK" / "*") alongside the
+                # real "FRUITACE MARKETING SDN BHD" entry. Skipping it
+                # means the complete row always wins regardless of which
+                # one happens to come later in the file (batch_writer's
+                # overwrite_by_pkeys otherwise just takes the last one
+                # seen).
+                continue
             batch.put_item(Item={
                 "Code": code,
                 "ImporterName": importer_name,
