@@ -1,7 +1,6 @@
 {
   "layout_agnostic": true,
   "extract_fields": {
-    "PUC": null,
     "Variety1": "the first variety name printed next to the 'Variety/Sorte' heading (a mix label lists two names separated by '/')",
     "Variety2": "the second variety name printed next to the 'Variety/Sorte' heading, after the '/' separator",
     "GGN": "the 13-digit GGN number printed on the label",
@@ -37,15 +36,6 @@
     }
   ],
   "lookup_rules": [
-    {
-      "name": "PUC / GGN cross-check",
-      "table": "whatsapp-puc",
-      "key": {
-        "PUC": "field:PUC"
-      },
-      "compare_attribute": "GGN",
-      "compare_zone": "GGN"
-    },
     {
       "name": "Variety 1 lookup",
       "table": "whatsapp-variety",
