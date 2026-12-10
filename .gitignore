@@ -7,6 +7,8 @@ webhook-reference-tables-policy.json
 regex_test.txt
 grower_portal/infra/cognito.env
 grower_portal/infra/api.env
+grower_portal/infra/hosting-*.env
+grower_portal/infra/cf-*-config.json
 grower_portal/*.zip
 grower_portal/*-policy.json
 grower_portal/*-trust-policy.json

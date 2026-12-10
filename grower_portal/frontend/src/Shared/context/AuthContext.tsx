@@ -1,0 +1,70 @@
+import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
+import type { CognitoUserSession } from 'amazon-cognito-identity-js';
+import { getCurrentSession, signOut as cognitoSignOut } from '../services/CognitoAuth';
+import { setToken } from '../services/tokenHolder';
+import { onUnauthorized } from '../services/authEvents';
+
+interface IAuthUser {
+  email: string;
+  isAdmin: boolean;
+}
+
+interface IAuthContext {
+  user: IAuthUser | null;
+  isAuthenticated: boolean;
+  isLoading: boolean;
+  applySession: (session: CognitoUserSession) => void;
+  logout: () => void;
+}
+
+const AuthContext = createContext<IAuthContext | undefined>(undefined);
+
+function userFromSession(session: CognitoUserSession): IAuthUser {
+  const payload = session.getIdToken().decodePayload();
+  const groups: string[] = payload['cognito:groups'] || [];
+  return {
+    email: payload['email'] || '',
+    isAdmin: groups.includes('Admins'),
+  };
+}
+
+export function AuthProvider({ children }: { children: ReactNode }) {
+  const [user, setUser] = useState<IAuthUser | null>(null);
+  const [isLoading, setIsLoading] = useState(true);
+
+  const applySession = (session: CognitoUserSession) => {
+    setToken(session.getIdToken().getJwtToken());
+    setUser(userFromSession(session));
+  };
+
+  const logout = () => {
+    cognitoSignOut();
+    setToken(null);
+    setUser(null);
+  };
+
+  useEffect(() => {
+    getCurrentSession()
+      .then((session) => {
+        if (session?.isValid()) {
+          applySession(session);
+        }
+      })
+      .catch(() => undefined)
+      .finally(() => setIsLoading(false));
+  }, []);
+
+  useEffect(() => onUnauthorized(logout), []);
+
+  return (
+    <AuthContext.Provider value={{ user, isAuthenticated: !!user, isLoading, applySession, logout }}>
+      {children}
+    </AuthContext.Provider>
+  );
+}
+
+export function useAuth(): IAuthContext {
+  const ctx = useContext(AuthContext);
+  if (!ctx) throw new Error('useAuth must be used within an AuthProvider');
+  return ctx;
+}

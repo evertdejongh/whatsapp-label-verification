@@ -1,0 +1,11 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "grower-portal-frontend",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": ["--prefix", "grower_portal/frontend", "run", "dev"],
+      "port": 5173
+    }
+  ]
+}

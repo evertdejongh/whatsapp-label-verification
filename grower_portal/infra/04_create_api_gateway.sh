@@ -2,8 +2,13 @@
 # One-time bootstrap: creates the HTTP API Gateway in front of the
 # grower-portal-api Lambda, with a Cognito JWT authorizer (API Gateway
 # validates the token before the Lambda ever runs -- no custom auth code
-# needed) attached to a single catch-all "ANY /{proxy+}" route, since the
-# Lambda does its own internal routing by rawPath.
+# needed) attached to one "{method} /{proxy+}" route per HTTP method,
+# since the Lambda does its own internal routing by rawPath. Deliberately
+# NOT a single "ANY /{proxy+}" route: ANY also claims OPTIONS, which would
+# route CORS preflight requests through the JWT authorizer and reject them
+# (preflight requests carry no Authorization header) -- leaving OPTIONS
+# unclaimed lets API Gateway's built-in CORS preflight handling respond
+# instead, without ever invoking the authorizer or the Lambda.
 #
 # Safe to re-run: every create call is guarded by an existence/list check.
 # Writes the resulting API endpoint to grower_portal/infra/api.env.
@@ -70,24 +75,27 @@ else
   echo "  created: ${AUTHORIZER_ID}"
 fi
 
-echo "Checking catch-all route..."
-ROUTE_ID=$(aws_ apigatewayv2 get-routes --api-id "${API_ID}" \
-  --query "Items[?RouteKey=='ANY /{proxy+}'].RouteId | [0]" --output text)
-if [ "${ROUTE_ID}" != "None" ] && [ -n "${ROUTE_ID}" ]; then
-  echo "  already exists: ${ROUTE_ID}, ensuring it's wired to the authorizer..."
-  aws_ apigatewayv2 update-route --api-id "${API_ID}" --route-id "${ROUTE_ID}" \
-    --target "integrations/${INTEGRATION_ID}" \
-    --authorization-type JWT --authorizer-id "${AUTHORIZER_ID}" >/dev/null
-else
-  ROUTE_ID=$(aws_ apigatewayv2 create-route \
-    --api-id "${API_ID}" \
-    --route-key 'ANY /{proxy+}' \
-    --target "integrations/${INTEGRATION_ID}" \
-    --authorization-type JWT \
-    --authorizer-id "${AUTHORIZER_ID}" \
-    --query "RouteId" --output text)
-  echo "  created: ${ROUTE_ID}"
-fi
+echo "Checking per-method routes (OPTIONS deliberately excluded -- see header comment)..."
+for METHOD in GET POST PUT DELETE; do
+  ROUTE_KEY="${METHOD} /{proxy+}"
+  ROUTE_ID=$(aws_ apigatewayv2 get-routes --api-id "${API_ID}" \
+    --query "Items[?RouteKey=='${ROUTE_KEY}'].RouteId | [0]" --output text)
+  if [ "${ROUTE_ID}" != "None" ] && [ -n "${ROUTE_ID}" ]; then
+    echo "  ${ROUTE_KEY} already exists: ${ROUTE_ID}, ensuring it's wired to the authorizer..."
+    aws_ apigatewayv2 update-route --api-id "${API_ID}" --route-id "${ROUTE_ID}" \
+      --target "integrations/${INTEGRATION_ID}" \
+      --authorization-type JWT --authorizer-id "${AUTHORIZER_ID}" >/dev/null
+  else
+    ROUTE_ID=$(aws_ apigatewayv2 create-route \
+      --api-id "${API_ID}" \
+      --route-key "${ROUTE_KEY}" \
+      --target "integrations/${INTEGRATION_ID}" \
+      --authorization-type JWT \
+      --authorizer-id "${AUTHORIZER_ID}" \
+      --query "RouteId" --output text)
+    echo "  ${ROUTE_KEY} created: ${ROUTE_ID}"
+  fi
+done
 
 echo "Checking \$default stage..."
 if aws_ apigatewayv2 get-stage --api-id "${API_ID}" --stage-name '$default' >/dev/null 2>&1; then
