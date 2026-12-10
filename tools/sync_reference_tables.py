@@ -1,13 +1,16 @@
 """
 Loads the Variety / VarietyGroup / IANNumbers / REWE-combinations / agent-
-address reference tables (used for cross-checking scanned label values, e.g.
-PUC -> GGN) into DynamoDB. Variety, VarietyGroup, IANNumbers and the agent
-addresses are read directly from their live Clarion TPS files; REWE
-combinations are hardcoded (see the comment above REWE_COMBINATION_ROWS).
+address / EDEKA-GTIN reference tables (used for cross-checking scanned label
+values, e.g. PUC -> GGN) into DynamoDB. Variety, VarietyGroup, IANNumbers and
+the agent addresses are read directly from their live Clarion TPS files;
+REWE combinations are hardcoded (see the comment above
+REWE_COMBINATION_ROWS); EDEKA GTINs are read from EdekaGTINs.xlsx in the repo
+root (absorbed from the former standalone tools/sync_edeka_gtins.py so every
+reference table refreshes from one script/one run).
 whatsapp-puc and whatsapp-commodity are deliberately NOT handled here --
 see the comment above sync_rewe_combinations() for why. Idempotent/safe to
-re-run whenever the underlying Clarion data changes -- same pattern as
-sync_spec_catalog.py.
+re-run whenever the underlying Clarion data (or EdekaGTINs.xlsx) changes --
+same pattern as sync_spec_catalog.py.
 
 Usage:
     python tools/sync_reference_tables.py
@@ -17,6 +20,7 @@ import os
 
 import boto3
 from botocore.exceptions import ClientError
+from openpyxl import load_workbook
 from striprtf.striprtf import rtf_to_text
 
 from tpsread import TPS
@@ -36,11 +40,18 @@ def clean_tps_field(value):
     """
     TPS STRING fields are fixed-width and null-padded at rest -- a raw read
     carries that padding through as trailing \\x00 bytes, which plain
-    .strip() doesn't touch. Every TPS field value needs this before use.
+    .strip() doesn't touch. Splitting on the first \\x00 (rather than just
+    .rstrip("\\x00")) also handles the case where a field was later
+    overwritten with a shorter value: the old longer value's leftover tail
+    sits *after* the null terminator, not at the true end of the fixed-width
+    buffer, so rstrip alone would leave that stale fragment stuck onto the
+    real value (e.g. "COPACABANA\\x00CE" -- genuinely corrupted-looking data
+    found in whatsapp-variety, not a one-off). Every TPS field value needs
+    this before use.
     """
     if value is None:
         return ""
-    return str(value).rstrip("\x00").strip()
+    return str(value).split("\x00")[0].strip()
 
 
 def clean_tps_rtf_field(value):
@@ -86,6 +97,8 @@ VARIETY_GROUP_TABLE = "whatsapp-variety-group"
 IAN_NUMBERS_TABLE = "whatsapp-ian-numbers"
 REWE_COMBINATIONS_TABLE = "whatsapp-rewe-combinations"
 AGENT_ADDRESSES_TABLE = "whatsapp-agent-addresses"
+EDEKA_GTINS_TABLE = "whatsapp-edeka-gtins"
+EDEKA_GTINS_XLSX_PATH = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "EdekaGTINs.xlsx")
 
 # Agent/importer codes are unique across every country that uses this table
 # (confirmed by the user), so one shared table + one flat "Code" key covers
@@ -175,6 +188,39 @@ def ensure_table(table_name, key_schema, attribute_definitions):
     print(f"Table {table_name} created.")
 
 
+def delete_all_items(table, key_attrs):
+    """
+    Wipes every item in `table` before a sync reloads it from the live TPS
+    source, keyed only on `key_attrs`. batch_writer's overwrite_by_pkeys
+    only ever replaces a row whose key still matches -- a row whose key
+    *changes* (a Clarion rename, or a bug-fixed clean_tps_field() producing
+    a different value than before) or that's gone from the source entirely
+    is never deleted and lingers as a stale orphan (confirmed happening in
+    whatsapp-variety: corrupted names like "COPACABANA\\x00CE" survived
+    several syncs after the underlying field was fixed, because the new
+    clean "COPACABANA" is a different key). Delete-all-then-reload trades a
+    brief window where the table is empty/partial for the guarantee that it
+    always exactly mirrors the source after the sync -- acceptable here
+    since this script is run manually and these tables are small.
+    """
+    items = []
+    scan_kwargs = {"ProjectionExpression": ", ".join(f"#k{i}" for i in range(len(key_attrs))),
+                   "ExpressionAttributeNames": {f"#k{i}": attr for i, attr in enumerate(key_attrs)}}
+    resp = table.scan(**scan_kwargs)
+    items.extend(resp["Items"])
+    while "LastEvaluatedKey" in resp:
+        resp = table.scan(**scan_kwargs, ExclusiveStartKey=resp["LastEvaluatedKey"])
+        items.extend(resp["Items"])
+
+    count = 0
+    with table.batch_writer() as batch:
+        for item in items:
+            batch.delete_item(Key={attr: item[attr] for attr in key_attrs})
+            count += 1
+    if count:
+        print(f"{table.name}: deleted {count} existing rows before reload.")
+
+
 def sync_variety():
     # VarietyName isn't globally unique on its own (a handful of names are
     # reused across different commodities, e.g. "EUREKA" is both a Blueberry
@@ -194,6 +240,7 @@ def sync_variety():
         ],
     )
     table = dynamodb.Table(VARIETY_TABLE)
+    delete_all_items(table, ["VarietyName", "Commodity"])
     tps = TPS(VARIETIES_TPS_PATH, encoding=TPS_ENCODING, cached=True, check=True, current_tablename="UNNAMED")
     count = 0
     with table.batch_writer(overwrite_by_pkeys=["VarietyName", "Commodity"]) as batch:
@@ -226,6 +273,7 @@ def sync_variety_group():
         attribute_definitions=[{"AttributeName": "VarietyGroupCode", "AttributeType": "S"}],
     )
     table = dynamodb.Table(VARIETY_GROUP_TABLE)
+    delete_all_items(table, ["VarietyGroupCode"])
     tps = TPS(VARGRPS_TPS_PATH, encoding=TPS_ENCODING, cached=True, check=True, current_tablename="UNNAMED")
     count = 0
     with table.batch_writer(overwrite_by_pkeys=["VarietyGroupCode"]) as batch:
@@ -257,6 +305,7 @@ def sync_ian_numbers():
         attribute_definitions=[{"AttributeName": "lookup_key", "AttributeType": "S"}],
     )
     table = dynamodb.Table(IAN_NUMBERS_TABLE)
+    delete_all_items(table, ["lookup_key"])
     tps = TPS(IAN_TPS_PATH, encoding=TPS_ENCODING, cached=True, check=True, current_tablename="UNNAMED")
     count = 0
     with table.batch_writer(overwrite_by_pkeys=["lookup_key"]) as batch:
@@ -297,6 +346,7 @@ def sync_rewe_combinations():
         attribute_definitions=[{"AttributeName": "lookup_key", "AttributeType": "S"}],
     )
     table = dynamodb.Table(REWE_COMBINATIONS_TABLE)
+    delete_all_items(table, ["lookup_key"])
     count = 0
     with table.batch_writer(overwrite_by_pkeys=["lookup_key"]) as batch:
         for row in REWE_COMBINATION_ROWS:
@@ -348,6 +398,11 @@ def sync_agent_addresses():
         attribute_definitions=[{"AttributeName": "Code", "AttributeType": "S"}],
     )
     table = dynamodb.Table(AGENT_ADDRESSES_TABLE)
+    # Deletes everything in the shared table (India + general rows alike) --
+    # sync_general_agents() below must NOT also delete-all, since it runs
+    # after this and would wipe out the India rows just loaded here. Correct
+    # only because main() always calls this before sync_general_agents().
+    delete_all_items(table, ["Code"])
     tps = TPS(INVCODE_TPS_PATH, encoding=TPS_ENCODING, cached=True, check=True, current_tablename="UNNAMED")
     count = 0
     with table.batch_writer(overwrite_by_pkeys=["Code"]) as batch:
@@ -388,6 +443,10 @@ def sync_general_agents():
     # between the two sources (code "LM" / FRESHPRO INTERNATIONAL, present
     # in both as the same company -- not a conflict like the historical "XX"
     # case below, just keeping today's precedence unchanged on principle).
+    # Deliberately does NOT delete-all like the other sync_* functions --
+    # sync_agent_addresses() already wiped the whole (shared) table above,
+    # and doing it again here would delete the India rows that call just
+    # loaded.
     ensure_table(
         AGENT_ADDRESSES_TABLE,
         key_schema=[{"AttributeName": "Code", "KeyType": "HASH"}],
@@ -415,11 +474,97 @@ def sync_general_agents():
     print(f"{AGENT_ADDRESSES_TABLE}: loaded {count} general-agent rows (from Customers.TPS).")
 
 
+def clean_xlsx_field(value):
+    if value is None:
+        return ""
+    return str(value).strip()
+
+
+def sync_edeka_gtins():
+    # Absorbed from the former standalone tools/sync_edeka_gtins.py so every
+    # reference table refreshes in one run. Each source row identifies one
+    # EDEKA SKU by VarietyGroupCode + VarietyCode (often blank -- EDEKA
+    # doesn't always care which specific variety within a group) +
+    # InventoryCode + Pack, and carries that SKU's punnet GTIN and/or carton
+    # GTIN (either can be blank -- not every SKU ships both pack types).
+    # Neither GTIN column is usable as a hash key on its own (both can be
+    # blank, and the webhook doesn't do a keyed GetItem against this table --
+    # see lambda_function.py's lookup_rules "scan_match": a punnet label
+    # prints no Pack/InventoryCode to key off of, only the barcode and the
+    # variety name, so the engine scans the whole table matching
+    # GTINpunnet/GTINcarton + VarietyGroupCode instead). The synthetic
+    # "lookup_key" exists only to satisfy DynamoDB's hash-key requirement and
+    # give the dashboard's Reference Tables tab a stable row identity -- same
+    # role as IAN Numbers' lookup_key, but unlike that table, nothing ever
+    # does a GetItem against it. Source is EdekaGTINs.xlsx in the repo root,
+    # not a Clarion TPS file -- EDEKA SKUs aren't part of the live DoleLabels
+    # data, just a spreadsheet the user maintains by hand.
+    ensure_table(
+        EDEKA_GTINS_TABLE,
+        key_schema=[{"AttributeName": "lookup_key", "KeyType": "HASH"}],
+        attribute_definitions=[{"AttributeName": "lookup_key", "AttributeType": "S"}],
+    )
+    table = dynamodb.Table(EDEKA_GTINS_TABLE)
+    delete_all_items(table, ["lookup_key"])
+
+    wb = load_workbook(EDEKA_GTINS_XLSX_PATH, data_only=True)
+    ws = wb["EdekaGTINs"]
+    rows = list(ws.iter_rows(values_only=True))
+    header, data_rows = rows[0], rows[1:]
+    # Varietygroup, Varietycode, Sizecount, Invcode, Brand, Pack, Gtinpunnet, Gtincarton
+    col = {name: i for i, name in enumerate(header)}
+
+    count, skipped = 0, 0
+    with table.batch_writer(overwrite_by_pkeys=["lookup_key"]) as batch:
+        for row in data_rows:
+            variety_group = clean_xlsx_field(row[col["Varietygroup"]]).upper()
+            variety_code = clean_xlsx_field(row[col["Varietycode"]]).upper()
+            inv_code = clean_xlsx_field(row[col["Invcode"]]).upper()
+            pack = clean_xlsx_field(row[col["Pack"]]).upper()
+            gtin_punnet = clean_xlsx_field(row[col["Gtinpunnet"]])
+            gtin_carton = clean_xlsx_field(row[col["Gtincarton"]])
+
+            if not variety_group or not inv_code or not pack:
+                skipped += 1
+                continue
+            if not gtin_punnet and not gtin_carton:
+                skipped += 1
+                continue
+
+            item = {
+                "lookup_key": "#".join([variety_group, variety_code, inv_code, pack]),
+                "VarietyGroupCode": variety_group,
+                "InventoryCode": inv_code,
+                "Pack": pack,
+            }
+            if variety_code:
+                item["VarietyCode"] = variety_code
+            brand = clean_xlsx_field(row[col["Brand"]])
+            if brand:
+                item["Brand"] = brand
+            size_count = row[col["Sizecount"]]
+            if size_count not in (None, ""):
+                item["SizeCount"] = str(size_count)
+            if gtin_punnet:
+                item["GTINpunnet"] = gtin_punnet
+            if gtin_carton:
+                item["GTINcarton"] = gtin_carton
+
+            batch.put_item(Item=item)
+            count += 1
+
+    print(f"{EDEKA_GTINS_TABLE}: loaded {count} rows, skipped {skipped} (missing key or both GTINs blank).")
+
+
 def main():
     sync_variety()
     sync_variety_group()
     sync_ian_numbers()
     sync_rewe_combinations()
+    # EDEKA GTINs comes before the Customers.TPS-dependent agent syncs below
+    # so a flaky/failed TPS read there can't block this unrelated,
+    # xlsx-sourced sync from running.
+    sync_edeka_gtins()
     sync_agent_addresses()
     sync_general_agents()
 
