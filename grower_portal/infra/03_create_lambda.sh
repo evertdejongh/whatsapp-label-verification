@@ -29,7 +29,7 @@ echo "Checking role ${ROLE_NAME}..."
 if aws_ iam get-role --role-name "${ROLE_NAME}" >/dev/null 2>&1; then
   echo "  already exists."
 else
-  TRUST_FILE="${TMPDIR:-.}/grower-portal-trust-policy.json"
+  TRUST_FILE="${SCRIPT_DIR}/grower-portal-trust-policy.json"
   cat > "${TRUST_FILE}" <<JSON
 {
   "Version": "2012-10-17",
@@ -55,7 +55,7 @@ for t in grower-portal-users grower-portal-groups grower-portal-posts grower-por
   TABLES_JSON="${TABLES_JSON}\"arn:aws:dynamodb:${REGION}:${ACCOUNT_ID}:table/${t}\""
 done
 
-POLICY_FILE="${TMPDIR:-.}/grower-portal-lambda-policy.json"
+POLICY_FILE="${SCRIPT_DIR}/grower-portal-lambda-policy.json"
 cat > "${POLICY_FILE}" <<JSON
 {
   "Version": "2012-10-17",
@@ -103,7 +103,7 @@ aws_ iam put-role-policy --role-name "${ROLE_NAME}" --policy-name grower-portal-
 
 ROLE_ARN=$(aws_ iam get-role --role-name "${ROLE_NAME}" --query "Role.Arn" --output text)
 
-ZIP_FILE="${TMPDIR:-.}/grower_portal_lambda.zip"
+ZIP_FILE="${SCRIPT_DIR}/grower_portal_lambda.zip"
 rm -f "${ZIP_FILE}"
 python -c "
 import zipfile

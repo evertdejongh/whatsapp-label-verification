@@ -518,6 +518,44 @@ def handle_documents(event, method, parts):
         item['download_url'] = get_presigned_url(s3_key)
         return json_response(item, 201)
 
+    if method == 'PUT' and item_id:
+        denied = require_admin(event)
+        if denied:
+            return denied
+        existing = table.get_item(Key={'doc_id': item_id}).get('Item')
+        if not existing:
+            return error_response('Not found', 404)
+        body = parse_body(event)
+
+        if 'title' in body:
+            existing['title'] = body['title']
+        if 'target' in body:
+            existing['target'] = body['target']
+
+        if body.get('content_b64'):
+            try:
+                file_bytes = base64.b64decode(body['content_b64'])
+            except Exception:
+                return error_response('content_b64 is not valid base64')
+            old_s3_key = existing.get('s3_key')
+            filename = body.get('filename', 'document')
+            content_type = body.get('content_type', existing.get('content_type', 'application/octet-stream'))
+            new_s3_key = f'documents/{item_id}_{filename}'
+            s3_client.put_object(Bucket=BUCKET_NAME, Key=new_s3_key, Body=file_bytes, ContentType=content_type)
+            if old_s3_key and old_s3_key != new_s3_key:
+                try:
+                    s3_client.delete_object(Bucket=BUCKET_NAME, Key=old_s3_key)
+                except ClientError as e:
+                    logger.error(f'Failed to delete superseded S3 object {old_s3_key}: {e}')
+            existing['s3_key'] = new_s3_key
+            existing['content_type'] = content_type
+
+        table.put_item(Item=existing)
+        if body.get('broadcast'):
+            existing['broadcast_result'] = do_broadcast('document', item_id, existing)
+        existing['download_url'] = get_presigned_url(existing.get('s3_key'))
+        return json_response(existing)
+
     if method == 'DELETE' and item_id:
         denied = require_admin(event)
         if denied:

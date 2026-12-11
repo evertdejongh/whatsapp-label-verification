@@ -39,5 +39,14 @@ export const documentsApi = {
       })
       .then((r) => r.data);
   },
+  update: async (id: string, data: { title?: string; target?: string | string[]; replacementFile?: File }) => {
+    const payload: Record<string, unknown> = { title: data.title, target: data.target };
+    if (data.replacementFile) {
+      payload.content_b64 = await fileToBase64(data.replacementFile);
+      payload.filename = data.replacementFile.name;
+      payload.content_type = data.replacementFile.type || 'application/octet-stream';
+    }
+    return httpClient.put<IDocument>(`/documents/${id}`, payload).then((r) => r.data);
+  },
   remove: (id: string) => httpClient.delete(`/documents/${id}`),
 };

@@ -1,12 +1,16 @@
+import { useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import Spinner from 'react-bootstrap/Spinner';
 import Table from 'react-bootstrap/Table';
 import Button from 'react-bootstrap/Button';
 import Badge from 'react-bootstrap/Badge';
+import Modal from 'react-bootstrap/Modal';
+import Form from 'react-bootstrap/Form';
 import { toast } from 'react-toastify';
 import { PageHeading } from '../../Shared/components/PageHeading';
 import { useAuth } from '../../Shared/context/AuthContext';
-import { documentsApi } from '../api/documentsApi';
+import { TargetPicker } from '../../Admin/components/TargetPicker';
+import { documentsApi, type IDocument } from '../api/documentsApi';
 import { groupsApi } from '../../Groups/api/groupsApi';
 
 export function Documents() {
@@ -14,6 +18,11 @@ export function Documents() {
   const queryClient = useQueryClient();
   const { data: documents, isLoading } = useQuery({ queryKey: ['documents'], queryFn: documentsApi.list });
   const { data: groups } = useQuery({ queryKey: ['groups'], queryFn: groupsApi.list });
+
+  const [editing, setEditing] = useState<IDocument | null>(null);
+  const [editTitle, setEditTitle] = useState('');
+  const [editTarget, setEditTarget] = useState<'all' | string[]>('all');
+  const [replacementFile, setReplacementFile] = useState<File | null>(null);
 
   const removeMutation = useMutation({
     mutationFn: (id: string) => documentsApi.remove(id),
@@ -23,6 +32,24 @@ export function Documents() {
     },
     onError: () => toast.error('Could not delete document'),
   });
+
+  const updateMutation = useMutation({
+    mutationFn: () =>
+      documentsApi.update(editing!.doc_id, { title: editTitle, target: editTarget, replacementFile: replacementFile ?? undefined }),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['documents'] });
+      toast.success('Document updated');
+      setEditing(null);
+    },
+    onError: () => toast.error('Could not update document'),
+  });
+
+  const openEdit = (doc: IDocument) => {
+    setEditing(doc);
+    setEditTitle(doc.title);
+    setEditTarget(doc.target === 'all' ? 'all' : (Array.isArray(doc.target) ? doc.target : [doc.target]));
+    setReplacementFile(null);
+  };
 
   const audienceLabel = (target: string | string[]) => {
     if (target === 'all') return <Badge bg="secondary">All growers</Badge>;
@@ -67,9 +94,14 @@ export function Documents() {
                     Download
                   </Button>
                   {user?.isAdmin && (
-                    <Button size="sm" variant="outline-danger" onClick={() => removeMutation.mutate(doc.doc_id)}>
-                      Delete
-                    </Button>
+                    <>
+                      <Button size="sm" variant="outline-secondary" onClick={() => openEdit(doc)}>
+                        Edit
+                      </Button>
+                      <Button size="sm" variant="outline-danger" onClick={() => removeMutation.mutate(doc.doc_id)}>
+                        Delete
+                      </Button>
+                    </>
                   )}
                 </td>
               </tr>
@@ -77,6 +109,36 @@ export function Documents() {
           </tbody>
         </Table>
       )}
+
+      <Modal show={!!editing} onHide={() => setEditing(null)}>
+        <Modal.Header closeButton><Modal.Title>Edit document</Modal.Title></Modal.Header>
+        <Form
+          onSubmit={(e) => {
+            e.preventDefault();
+            updateMutation.mutate();
+          }}
+        >
+          <Modal.Body>
+            <Form.Group className="mb-3">
+              <Form.Label>Title</Form.Label>
+              <Form.Control value={editTitle} onChange={(e) => setEditTitle(e.target.value)} required />
+            </Form.Group>
+            <TargetPicker value={editTarget} onChange={setEditTarget} />
+            <Form.Group className="mb-3">
+              <Form.Label>Replace file (optional)</Form.Label>
+              <Form.Control
+                type="file"
+                onChange={(e) => setReplacementFile((e.target as HTMLInputElement).files?.[0] ?? null)}
+              />
+              <Form.Text muted>Leave empty to keep the current file.</Form.Text>
+            </Form.Group>
+          </Modal.Body>
+          <Modal.Footer>
+            <Button variant="secondary" onClick={() => setEditing(null)}>Cancel</Button>
+            <Button type="submit" disabled={updateMutation.isPending}>Save</Button>
+          </Modal.Footer>
+        </Form>
+      </Modal>
     </div>
   );
 }
