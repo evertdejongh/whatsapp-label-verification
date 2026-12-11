@@ -24,5 +24,17 @@ export const eventsApi = {
     target: string | string[];
     broadcast?: boolean;
   }) => httpClient.post<IEvent>('/events', data).then((r) => r.data),
+  update: (
+    id: string,
+    data: Partial<{
+      title: string;
+      description: string;
+      start: string;
+      end: string;
+      location: string;
+      target: string | string[];
+      broadcast?: boolean;
+    }>,
+  ) => httpClient.put<IEvent>(`/events/${id}`, data).then((r) => r.data),
   remove: (id: string) => httpClient.delete(`/events/${id}`),
 };
