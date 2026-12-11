@@ -18,3 +18,4 @@ grower_portal/infra/*.zip
 grower_portal/frontend/.env*.local
 grower_portal/frontend/node_modules/
 grower_portal/frontend/build/
+grower_portal/infra/secrets/

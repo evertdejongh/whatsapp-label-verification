@@ -1,0 +1,110 @@
+workflows:
+  android-workflow:
+    name: Dole Spec Portal Android
+    max_build_duration: 30
+    instance_type: linux_x2
+    environment:
+      android_signing:
+        - spec_portal_keystore
+      vars:
+        PACKAGE_NAME: "za.co.dolesa.specportal"
+      node: 20
+      java: 21
+    scripts:
+      - name: Install npm dependencies
+        script: |
+          cd grower_portal/frontend
+          npm ci
+      - name: Build web assets
+        script: |
+          cd grower_portal/frontend
+          npm run build
+      - name: Sync Capacitor Android project
+        script: |
+          cd grower_portal/frontend
+          npx cap sync android
+      - name: Build Android release bundle
+        script: |
+          cd grower_portal/frontend/android
+          ./gradlew bundleRelease
+    artifacts:
+      - grower_portal/frontend/android/app/build/outputs/**/*.aab
+      - grower_portal/frontend/android/app/build/outputs/**/*.apk
+    publishing:
+      email:
+        recipients:
+          - evertj@dole.com
+        notify:
+          success: true
+          failure: true
+      # Uncomment once a Google Play service account has been created and its
+      # JSON key added as a Codemagic env var group (see Google Play Console >
+      # Setup > API access, and Codemagic > Team settings > Environment
+      # variables). Starts on the internal testing track as a draft so nothing
+      # goes live without a manual review in Play Console.
+      # google_play:
+      #   credentials: $GCLOUD_SERVICE_ACCOUNT_CREDENTIALS
+      #   track: internal
+      #   submit_as_draft: true
+
+  ios-workflow:
+    name: Dole Spec Portal iOS
+    max_build_duration: 60
+    instance_type: mac_mini_m2
+    integrations:
+      # Reuses the same Codemagic <-> App Store Connect integration already
+      # connected for DoleMobile (see doleapp/codemagic.yaml) -- one Apple
+      # Developer team, multiple apps.
+      app_store_connect: Codemagic CI (Admin)
+    environment:
+      ios_signing:
+        distribution_type: app_store
+        bundle_identifier: za.co.dolesa.specportal
+      vars:
+        XCODE_PROJECT: "grower_portal/frontend/ios/App/App.xcodeproj"
+        XCODE_SCHEME: "App"
+      node: 20
+      xcode: latest
+    scripts:
+      - name: Install npm dependencies
+        script: |
+          cd grower_portal/frontend
+          npm ci
+      - name: Build web assets
+        script: |
+          cd grower_portal/frontend
+          npm run build
+      - name: Sync Capacitor iOS project
+        script: |
+          cd grower_portal/frontend
+          npx cap sync ios
+      - name: Set up code signing settings on Xcode project
+        script: |
+          xcode-project use-profiles
+      - name: Increment build number
+        script: |
+          cd $CM_BUILD_DIR/grower_portal/frontend/ios/App
+          agvtool new-version -all $BUILD_NUMBER
+      - name: Build ipa for distribution
+        script: |
+          xcode-project build-ipa \
+            --project "$CM_BUILD_DIR/$XCODE_PROJECT" \
+            --scheme "$XCODE_SCHEME"
+    artifacts:
+      - build/ios/ipa/*.ipa
+      - /tmp/xcodebuild_logs/*.log
+    publishing:
+      email:
+        recipients:
+          - evertj@dole.com
+        notify:
+          success: true
+          failure: true
+      app_store_connect:
+        auth: integration
+        submit_to_testflight: true
+        # Keep App Store submission manual for now, unlike DoleMobile's
+        # auto-submit -- this app has no production users yet, so a human
+        # should look at the first several TestFlight builds before anything
+        # goes to review.
+        submit_to_app_store: false
