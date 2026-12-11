@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# One-time bootstrap: creates the 7 DynamoDB tables and the S3 bucket for the
+# One-time bootstrap: creates the 8 DynamoDB tables and the S3 bucket for the
 # new Grower Comms Portal. Mirrors the whatsapp-* tables' convention
 # (PAY_PER_REQUEST billing, simple hash/range keys, no GSIs for v1).
 #
@@ -34,6 +34,10 @@ create_table_if_missing grower-portal-users \
 create_table_if_missing grower-portal-groups \
   --attribute-definitions AttributeName=group_id,AttributeType=S \
   --key-schema AttributeName=group_id,KeyType=HASH
+
+create_table_if_missing grower-portal-categories \
+  --attribute-definitions AttributeName=category_id,AttributeType=S \
+  --key-schema AttributeName=category_id,KeyType=HASH
 
 create_table_if_missing grower-portal-posts \
   --attribute-definitions AttributeName=post_id,AttributeType=S \

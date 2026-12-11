@@ -11,6 +11,7 @@ import { toast } from 'react-toastify';
 import { PageHeading } from '../../Shared/components/PageHeading';
 import { useAuth } from '../../Shared/context/AuthContext';
 import { TargetPicker } from '../../Admin/components/TargetPicker';
+import { CategoryPicker } from '../../Categories/components/CategoryPicker';
 import { documentsApi, UNCATEGORIZED, type IDocument } from '../api/documentsApi';
 import { groupsApi } from '../../Groups/api/groupsApi';
 
@@ -37,11 +38,6 @@ export function Documents() {
     }
     return [...counts.entries()].sort(([a], [b]) => a.localeCompare(b));
   }, [documents]);
-
-  const existingCategoryNames = useMemo(
-    () => [...new Set((documents ?? []).map(categoryOf))].sort(),
-    [documents],
-  );
 
   const docsInSelectedCategory = (documents ?? []).filter((doc) => categoryOf(doc) === selectedCategory);
 
@@ -204,18 +200,7 @@ export function Documents() {
               <Form.Label>Title</Form.Label>
               <Form.Control value={editTitle} onChange={(e) => setEditTitle(e.target.value)} required />
             </Form.Group>
-            <Form.Group className="mb-3">
-              <Form.Label>Category</Form.Label>
-              <Form.Control
-                list="document-category-options"
-                value={editCategory}
-                onChange={(e) => setEditCategory(e.target.value)}
-                placeholder={UNCATEGORIZED}
-              />
-              <datalist id="document-category-options">
-                {existingCategoryNames.map((name) => <option key={name} value={name} />)}
-              </datalist>
-            </Form.Group>
+            <CategoryPicker value={editCategory} onChange={setEditCategory} />
             <TargetPicker value={editTarget} onChange={setEditTarget} />
             <Form.Group className="mb-3">
               <Form.Label>Replace file (optional)</Form.Label>

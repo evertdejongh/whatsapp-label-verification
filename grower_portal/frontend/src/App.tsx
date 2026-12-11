@@ -9,6 +9,7 @@ import { Documents } from './Documents/pages/Documents';
 import { Messages } from './Messages/pages/Messages';
 import { GroupsListing } from './Groups/pages/GroupsListing';
 import { GrowersListing } from './Growers/pages/GrowersListing';
+import { CategoriesListing } from './Categories/pages/CategoriesListing';
 import { Compose } from './Admin/pages/Compose';
 
 export default function App() {
@@ -24,6 +25,7 @@ export default function App() {
         <Route path="/documents" element={<Documents />} />
         <Route path="/messages" element={<Messages />} />
         <Route path="/admin/groups" element={<GroupsListing />} />
+        <Route path="/admin/categories" element={<CategoriesListing />} />
         <Route path="/admin/growers" element={<GrowersListing />} />
         <Route path="/admin/compose" element={<Compose />} />
         <Route path="*" element={<NotFound />} />

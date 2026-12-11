@@ -49,7 +49,7 @@ aws_ iam attach-role-policy --role-name "${ROLE_NAME}" \
   --policy-arn arn:aws:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole
 
 TABLES_JSON=""
-for t in grower-portal-users grower-portal-groups grower-portal-posts grower-portal-events \
+for t in grower-portal-users grower-portal-groups grower-portal-categories grower-portal-posts grower-portal-events \
          grower-portal-documents grower-portal-messages grower-portal-notify-log; do
   [ -n "${TABLES_JSON}" ] && TABLES_JSON="${TABLES_JSON},"
   TABLES_JSON="${TABLES_JSON}\"arn:aws:dynamodb:${REGION}:${ACCOUNT_ID}:table/${t}\""

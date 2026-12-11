@@ -25,6 +25,7 @@ USER_POOL_ID = os.environ.get('USER_POOL_ID')
 
 USERS_TABLE = os.environ.get('USERS_TABLE', 'grower-portal-users')
 GROUPS_TABLE = os.environ.get('GROUPS_TABLE', 'grower-portal-groups')
+CATEGORIES_TABLE = os.environ.get('CATEGORIES_TABLE', 'grower-portal-categories')
 POSTS_TABLE = os.environ.get('POSTS_TABLE', 'grower-portal-posts')
 EVENTS_TABLE = os.environ.get('EVENTS_TABLE', 'grower-portal-events')
 DOCUMENTS_TABLE = os.environ.get('DOCUMENTS_TABLE', 'grower-portal-documents')
@@ -281,6 +282,62 @@ def handle_groups(event, method, parts):
         if denied:
             return denied
         table.delete_item(Key={'group_id': item_id})
+        return json_response({'deleted': item_id})
+
+    return error_response('Method not allowed', 405)
+
+
+# ---------- document categories (flat shared taxonomy, visible to anyone
+# authenticated -- unlike groups there's no audience restriction here) ----------
+
+def handle_categories(event, method, parts):
+    table = dynamodb.Table(CATEGORIES_TABLE)
+    item_id = parts[1] if len(parts) > 1 else None
+
+    if method == 'GET' and not item_id:
+        items = table.scan().get('Items', [])
+        items.sort(key=lambda i: i.get('name', ''))
+        return json_response({'items': items})
+
+    if method == 'GET' and item_id:
+        item = table.get_item(Key={'category_id': item_id}).get('Item')
+        return json_response(item) if item else error_response('Not found', 404)
+
+    if method == 'POST' and not item_id:
+        denied = require_admin(event)
+        if denied:
+            return denied
+        body = parse_body(event)
+        name = (body.get('name') or '').strip()
+        if not name:
+            return error_response('name is required')
+        item = {
+            'category_id': new_id(),
+            'name': name,
+            'created_by': get_user_email(event) or get_user_id(event),
+            'created_at': now_iso(),
+        }
+        table.put_item(Item=item)
+        return json_response(item, 201)
+
+    if method == 'PUT' and item_id:
+        denied = require_admin(event)
+        if denied:
+            return denied
+        existing = table.get_item(Key={'category_id': item_id}).get('Item')
+        if not existing:
+            return error_response('Not found', 404)
+        body = parse_body(event)
+        if 'name' in body:
+            existing['name'] = (body['name'] or '').strip()
+        table.put_item(Item=existing)
+        return json_response(existing)
+
+    if method == 'DELETE' and item_id:
+        denied = require_admin(event)
+        if denied:
+            return denied
+        table.delete_item(Key={'category_id': item_id})
         return json_response({'deleted': item_id})
 
     return error_response('Method not allowed', 405)
@@ -661,6 +718,8 @@ def lambda_handler(event, context):
 
         if resource == 'groups':
             return handle_groups(event, method, parts)
+        if resource == 'categories':
+            return handle_categories(event, method, parts)
         if resource == 'users':
             return handle_users(event, method, parts)
         if resource == 'posts':

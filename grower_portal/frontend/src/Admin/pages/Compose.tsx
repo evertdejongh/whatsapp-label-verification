@@ -1,5 +1,5 @@
-import { useMemo, useState } from 'react';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useState } from 'react';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
 import Tabs from 'react-bootstrap/Tabs';
 import Tab from 'react-bootstrap/Tab';
 import Form from 'react-bootstrap/Form';
@@ -9,9 +9,10 @@ import Col from 'react-bootstrap/Col';
 import { toast } from 'react-toastify';
 import { PageHeading } from '../../Shared/components/PageHeading';
 import { TargetPicker } from '../components/TargetPicker';
+import { CategoryPicker } from '../../Categories/components/CategoryPicker';
 import { postsApi } from '../../Feed/api/postsApi';
 import { eventsApi } from '../../Calendar/api/eventsApi';
-import { documentsApi, UNCATEGORIZED } from '../../Documents/api/documentsApi';
+import { documentsApi } from '../../Documents/api/documentsApi';
 
 function broadcastToast(result?: { sent: number; failed: number; recipients: number; error?: string }) {
   if (!result) return;
@@ -144,11 +145,6 @@ function EventForm() {
 
 function DocumentForm() {
   const queryClient = useQueryClient();
-  const { data: documents } = useQuery({ queryKey: ['documents'], queryFn: documentsApi.list });
-  const existingCategoryNames = useMemo(
-    () => [...new Set((documents ?? []).map((d) => d.category?.trim() || UNCATEGORIZED))].sort(),
-    [documents],
-  );
   const [title, setTitle] = useState('');
   const [category, setCategory] = useState('');
   const [file, setFile] = useState<File | null>(null);
@@ -180,18 +176,7 @@ function DocumentForm() {
         <Form.Label>Title</Form.Label>
         <Form.Control value={title} onChange={(e) => setTitle(e.target.value)} required />
       </Form.Group>
-      <Form.Group className="mb-3">
-        <Form.Label>Category</Form.Label>
-        <Form.Control
-          list="compose-document-category-options"
-          value={category}
-          onChange={(e) => setCategory(e.target.value)}
-          placeholder={UNCATEGORIZED}
-        />
-        <datalist id="compose-document-category-options">
-          {existingCategoryNames.map((name) => <option key={name} value={name} />)}
-        </datalist>
-      </Form.Group>
+      <CategoryPicker value={category} onChange={setCategory} />
       <Form.Group className="mb-3">
         <Form.Label>File</Form.Label>
         <Form.Control type="file" onChange={(e) => setFile((e.target as HTMLInputElement).files?.[0] ?? null)} required />

@@ -21,6 +21,7 @@ export function Header() {
             <NavDropdown title="Admin" id="admin-nav-dropdown">
               <NavDropdown.Item as={Link} to="/admin/compose">Compose</NavDropdown.Item>
               <NavDropdown.Item as={Link} to="/admin/groups">Manage Groups</NavDropdown.Item>
+              <NavDropdown.Item as={Link} to="/admin/categories">Manage Categories</NavDropdown.Item>
               <NavDropdown.Item as={Link} to="/admin/growers">Manage Growers</NavDropdown.Item>
             </NavDropdown>
           )}
