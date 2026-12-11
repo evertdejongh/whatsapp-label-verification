@@ -6,12 +6,15 @@ export interface IDocument {
   s3_key: string;
   content_type: string;
   target: string | string[];
+  category: string;
   uploaded_by: string;
   uploaded_at: string;
   view_url: string | null;
   download_url: string | null;
   broadcast_result?: { sent: number; failed: number; recipients: number; error?: string };
 }
+
+export const UNCATEGORIZED = 'Uncategorized';
 
 function fileToBase64(file: File): Promise<string> {
   return new Promise((resolve, reject) => {
@@ -27,11 +30,12 @@ function fileToBase64(file: File): Promise<string> {
 
 export const documentsApi = {
   list: () => httpClient.get<{ items: IDocument[] }>('/documents').then((r) => r.data.items),
-  upload: async (file: File, title: string, target: string | string[], broadcast: boolean) => {
+  upload: async (file: File, title: string, category: string, target: string | string[], broadcast: boolean) => {
     const content_b64 = await fileToBase64(file);
     return httpClient
       .post<IDocument>('/documents', {
         title,
+        category,
         filename: file.name,
         content_type: file.type || 'application/octet-stream',
         content_b64,
@@ -40,8 +44,8 @@ export const documentsApi = {
       })
       .then((r) => r.data);
   },
-  update: async (id: string, data: { title?: string; target?: string | string[]; replacementFile?: File }) => {
-    const payload: Record<string, unknown> = { title: data.title, target: data.target };
+  update: async (id: string, data: { title?: string; category?: string; target?: string | string[]; replacementFile?: File }) => {
+    const payload: Record<string, unknown> = { title: data.title, category: data.category, target: data.target };
     if (data.replacementFile) {
       payload.content_b64 = await fileToBase64(data.replacementFile);
       payload.filename = data.replacementFile.name;

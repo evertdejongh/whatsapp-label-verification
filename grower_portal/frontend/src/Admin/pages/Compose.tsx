@@ -1,5 +1,5 @@
-import { useState } from 'react';
-import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { useMemo, useState } from 'react';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import Tabs from 'react-bootstrap/Tabs';
 import Tab from 'react-bootstrap/Tab';
 import Form from 'react-bootstrap/Form';
@@ -11,7 +11,7 @@ import { PageHeading } from '../../Shared/components/PageHeading';
 import { TargetPicker } from '../components/TargetPicker';
 import { postsApi } from '../../Feed/api/postsApi';
 import { eventsApi } from '../../Calendar/api/eventsApi';
-import { documentsApi } from '../../Documents/api/documentsApi';
+import { documentsApi, UNCATEGORIZED } from '../../Documents/api/documentsApi';
 
 function broadcastToast(result?: { sent: number; failed: number; recipients: number; error?: string }) {
   if (!result) return;
@@ -144,15 +144,22 @@ function EventForm() {
 
 function DocumentForm() {
   const queryClient = useQueryClient();
+  const { data: documents } = useQuery({ queryKey: ['documents'], queryFn: documentsApi.list });
+  const existingCategoryNames = useMemo(
+    () => [...new Set((documents ?? []).map((d) => d.category?.trim() || UNCATEGORIZED))].sort(),
+    [documents],
+  );
   const [title, setTitle] = useState('');
+  const [category, setCategory] = useState('');
   const [file, setFile] = useState<File | null>(null);
   const [target, setTarget] = useState<'all' | string[]>('all');
   const [broadcast, setBroadcast] = useState(true);
 
   const mutation = useMutation({
-    mutationFn: () => documentsApi.upload(file as File, title, target, broadcast),
+    mutationFn: () => documentsApi.upload(file as File, title, category, target, broadcast),
     onSuccess: (doc) => {
       setTitle('');
+      setCategory('');
       setFile(null);
       queryClient.invalidateQueries({ queryKey: ['documents'] });
       toast.success('Document shared');
@@ -172,6 +179,18 @@ function DocumentForm() {
       <Form.Group className="mb-3">
         <Form.Label>Title</Form.Label>
         <Form.Control value={title} onChange={(e) => setTitle(e.target.value)} required />
+      </Form.Group>
+      <Form.Group className="mb-3">
+        <Form.Label>Category</Form.Label>
+        <Form.Control
+          list="compose-document-category-options"
+          value={category}
+          onChange={(e) => setCategory(e.target.value)}
+          placeholder={UNCATEGORIZED}
+        />
+        <datalist id="compose-document-category-options">
+          {existingCategoryNames.map((name) => <option key={name} value={name} />)}
+        </datalist>
       </Form.Group>
       <Form.Group className="mb-3">
         <Form.Label>File</Form.Label>

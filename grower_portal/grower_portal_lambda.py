@@ -522,6 +522,7 @@ def handle_documents(event, method, parts):
             's3_key': s3_key,
             'content_type': content_type,
             'target': body.get('target', 'all'),
+            'category': (body.get('category') or '').strip(),
             'uploaded_by': get_user_email(event) or get_user_id(event),
             'uploaded_at': now_iso(),
         }
@@ -544,6 +545,8 @@ def handle_documents(event, method, parts):
             existing['title'] = body['title']
         if 'target' in body:
             existing['target'] = body['target']
+        if 'category' in body:
+            existing['category'] = (body['category'] or '').strip()
 
         if body.get('content_b64'):
             try:
