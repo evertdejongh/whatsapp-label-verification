@@ -44,14 +44,40 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   };
 
   useEffect(() => {
+    let settled = false;
+    const finish = () => {
+      if (settled) return;
+      settled = true;
+      setIsLoading(false);
+    };
+
+    // A session tied to a Cognito user that no longer exists (e.g. a
+    // recreated test account) can leave the SDK retrying a token refresh
+    // for several seconds, or fail in a way that never calls back -- either
+    // way the app must not sit on a blank screen waiting. This timeout
+    // guarantees isLoading resolves, and clears the stale tokens so the
+    // next load doesn't hit the same bad session again.
+    const timeout = setTimeout(() => {
+      if (settled) return;
+      logout();
+      finish();
+    }, 6000);
+
     getCurrentSession()
       .then((session) => {
         if (session?.isValid()) {
           applySession(session);
+        } else {
+          logout();
         }
       })
-      .catch(() => undefined)
-      .finally(() => setIsLoading(false));
+      .catch(() => logout())
+      .finally(() => {
+        clearTimeout(timeout);
+        finish();
+      });
+
+    return () => clearTimeout(timeout);
   }, []);
 
   useEffect(() => onUnauthorized(logout), []);
