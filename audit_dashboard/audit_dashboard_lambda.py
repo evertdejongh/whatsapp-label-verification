@@ -59,6 +59,18 @@ TABLE_REGISTRY = {
 # the normal key inputs; use the "Extra field" pair to set it manually.
 HIDDEN_TABLE_COLUMNS = {"lookup_key"}
 
+# whatsapp-rewe-combinations is the exception: unlike whatsapp-edeka-gtins
+# (which also keys on a composite lookup_key but exposes the same Pack/
+# VarietyGroup/InventoryCode info again as separate real columns), its
+# lookup_key is the ONLY place that Pack/VarietyGroup/InvCode info lives --
+# the other columns are just descriptive (VarietyGroupDE/EN). Hiding it there
+# made distinct rows for different Pack or InvCode values (e.g. A05D#BX vs
+# A05A#BX) look like exact duplicates in the table view, since every other
+# visible column is identical by design (confirmed with the user 2026-12-11).
+TABLE_HIDDEN_COLUMNS_OVERRIDE = {
+    "whatsapp-rewe-combinations": set(),
+}
+
 # Without this, column order falls out of whatever order each item's
 # attributes happen to come back from Scan (first-seen across items) --
 # fine when it's an accident, but some tables read better in a specific
@@ -950,7 +962,8 @@ def handle_tables_get(token, query_params, format_=None):
     preferred_order = TABLE_COLUMN_ORDER.get(table_name)
     if preferred_order:
         columns = [c for c in preferred_order if c in columns] + [c for c in columns if c not in preferred_order]
-    display_columns = [c for c in columns if c not in HIDDEN_TABLE_COLUMNS]
+    hidden_columns = TABLE_HIDDEN_COLUMNS_OVERRIDE.get(table_name, HIDDEN_TABLE_COLUMNS)
+    display_columns = [c for c in columns if c not in hidden_columns]
 
     if format_ == 'json':
         return json_response({
