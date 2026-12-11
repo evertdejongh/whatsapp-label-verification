@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import Form from 'react-bootstrap/Form';
 import Button from 'react-bootstrap/Button';
+import Dropdown from 'react-bootstrap/Dropdown';
 import ListGroup from 'react-bootstrap/ListGroup';
 import Spinner from 'react-bootstrap/Spinner';
 import { PageHeading } from '../../Shared/components/PageHeading';
@@ -40,13 +41,20 @@ export function Messages() {
 
   return (
     <div>
-      <PageHeading title="Messages">
-        <Form.Select style={{ width: 240 }} value={activeGroupId} onChange={(e) => setGroupId(e.target.value)}>
-          {groups?.map((g) => (
-            <option key={g.group_id} value={g.group_id}>{g.name}</option>
-          ))}
-        </Form.Select>
-      </PageHeading>
+      <PageHeading title="Messages" />
+      <div className="d-flex align-items-center gap-2 mb-3">
+        <Dropdown onSelect={(key) => key && setGroupId(key)}>
+          <Dropdown.Toggle variant="outline-secondary" size="sm">Groups</Dropdown.Toggle>
+          <Dropdown.Menu>
+            {groups?.map((g) => (
+              <Dropdown.Item key={g.group_id} eventKey={g.group_id} active={g.group_id === activeGroupId}>
+                {g.name}
+              </Dropdown.Item>
+            ))}
+          </Dropdown.Menu>
+        </Dropdown>
+        <span className="text-muted">{groups?.find((g) => g.group_id === activeGroupId)?.name}</span>
+      </div>
 
       {isLoading && <Spinner animation="border" size="sm" />}
 
