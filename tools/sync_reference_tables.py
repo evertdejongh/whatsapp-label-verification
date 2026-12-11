@@ -114,15 +114,16 @@ EDEKA_GTINS_TABLE = "whatsapp-edeka-gtins"
 INDIA_DUPLICATE_CODES_TO_SKIP = {"XX"}
 
 # REWE (13A/13B/13C/13D) rule 6: which GTIN/supplier-code/bilingual-name/
-# packaging text is correct depends on Pack + VarietyGroup, except the
-# BX/RX/3X variety groups which also depend on InventoryCode. Rather than
-# teach the lookup engine that bucketing logic, every simple combination is
-# stored under a 2-part key ("Pack#VarietyGroup") and only the one
-# InvCode='RH' exception gets a 3-part key ("Pack#VarietyGroup#InvCode") --
-# the webhook tries the 3-part key first, falling back to the 2-part one
-# (see lambda_function.py's lookup_rules "fallback_key"). Hardcoded directly
-# from the user's rules (no spreadsheet source), same pattern as
-# sync_spec_catalog.py's embedded SPEC_ROWS.
+# packaging text is correct depends on Pack + VarietyGroup, except for a few
+# variety groups that also depend on InventoryCode (BX/RX/3X on 'RH'; WS/RS/BS
+# under pack A05D/A05A on 'JA'). Rather than teach the lookup engine that
+# bucketing logic, every simple combination is stored under a 2-part key
+# ("Pack#VarietyGroup") and each InvCode exception additionally gets a 3-part
+# key ("Pack#VarietyGroup#InvCode") -- the webhook tries the 3-part key
+# first, falling back to the 2-part one (see lambda_function.py's
+# lookup_rules "fallback_key"). Hardcoded directly from the user's rules (no
+# spreadsheet source), same pattern as sync_spec_catalog.py's embedded
+# SPEC_ROWS.
 REWE_COMBINATION_ROWS = []
 
 
@@ -139,25 +140,31 @@ def _add_rewe_rows(packs, variety_group, nan_puc, gtin, de, en, packaging, inv_c
         })
 
 
-# Pack A04I / B04I bucket (4.5kg)
-# ReweNanPUC suffix updated 2026-10-01 from D7520 to E4711 (rebuilt from the
-# current Clarion LidlPunnetStonefruit embed source the user pasted -- GTINs/
-# DE/EN names/packaging all confirmed unchanged, only this suffix moved).
-_add_rewe_rows(["A04I", "B04I"], "WS", "7722245 - E4711", "4337256546317", "Trauben Hell Kernlos", "White Seedless", "4.5kg")
-_add_rewe_rows(["A04I", "B04I"], "RS", "8873554 - E4711", "4337256562003", "Trauben Rot Kernlos", "Red Seedless", "4.5kg")
-_add_rewe_rows(["A04I", "B04I"], "BS", "8952160 - E4711", "4337256558372", "Trauben Blau Kernlos", "Black Seedless", "4.5kg")
+# Pack A04I / B04I bucket (4.5kg) -- no InventoryCode dependency here.
+# GTINs refreshed 2026-12-11 from the live Clarion rule source the user
+# pasted (ReweNanPUC/DE/EN/packaging confirmed unchanged, only the GTIN
+# barcodes moved -- the old ones were stale).
+_add_rewe_rows(["A04I", "B04I"], "WS", "7722245 - E4711", "4337256607520", "Trauben Hell Kernlos", "White Seedless", "4.5kg")
+_add_rewe_rows(["A04I", "B04I"], "RS", "8873554 - E4711", "4337256602976", "Trauben Rot Kernlos", "Red Seedless", "4.5kg")
+_add_rewe_rows(["A04I", "B04I"], "BS", "8952160 - E4711", "4337256607117", "Trauben Blau Kernlos", "Black Seedless", "4.5kg")
 
-# Pack A05D / A05A bucket (10x500g)
-_add_rewe_rows(["A05D", "A05A"], "WS", "7412355 - E4711", "4046118840691", "Trauben Hell Kernlos", "White Seedless", "10x500g")
-_add_rewe_rows(["A05D", "A05A"], "RS", "9232885 - E4711", "4051826535715", "Trauben Dunkel Kernlos", "Red Seedless", "10x500g")
-_add_rewe_rows(["A05D", "A05A"], "BS", "9232885 - E4711", "4051826535715", "Trauben Dunkel Kernlos", "Black Seedless", "10x500g")
+# Pack A05D / A05A bucket (10x500g). WS/RS/BS now also split on
+# InventoryCode='JA' (new 2026-12-11, previously undocumented) the same way
+# BX/RX/3X already split on InventoryCode='RH': default gets a 2-part key,
+# the JA exception gets a 3-part key, same fallback_key lookup pattern.
+_add_rewe_rows(["A05D", "A05A"], "WS", "7412355 - E4711", "4251291107428", "Trauben Hell Kernlos", "White Seedless", "10x500g")
+_add_rewe_rows(["A05D", "A05A"], "WS", "7396639 - E4711", "4070308246680", "Trauben Hell Kernlos", "White Seedless", "10x500g", inv_code="JA")
+_add_rewe_rows(["A05D", "A05A"], "RS", "9232885 - E4711", "4251291107442", "Trauben Dunkel Kernlos", "Red Seedless", "10x500g")
+_add_rewe_rows(["A05D", "A05A"], "RS", "9382264 - E4711", "4070308243542", "Trauben Dunkel Kernlos", "Red Seedless", "10x500g", inv_code="JA")
+_add_rewe_rows(["A05D", "A05A"], "BS", "9232885 - E4711", "4251291107442", "Trauben Dunkel Kernlos", "Black Seedless", "10x500g")
+_add_rewe_rows(["A05D", "A05A"], "BS", "9382264 - E4711", "4070308243542", "Trauben Dunkel Kernlos", "Black Seedless", "10x500g", inv_code="JA")
 # BX/RX/3X default (InventoryCode != 'RH')
 for _vg in ("BX", "RX", "3X"):
-    _add_rewe_rows(["A05D", "A05A"], _vg, "377024 - E4711", "4051826598116", "Trauben Mix Kernlos", "Mixed Varieties", "10x500g")
+    _add_rewe_rows(["A05D", "A05A"], _vg, "0377024 - E4711", "4251291107589", "Trauben Mix Kernlos", "Mixed Varieties", "10x500g")
 # BX/RX/3X exception (InventoryCode == 'RH')
 for _vg in ("BX", "RX", "3X"):
     _add_rewe_rows(
-        ["A05D", "A05A"], _vg, "9001853 - E4711", "4337256718363",
+        ["A05D", "A05A"], _vg, "9001853 - E4711", "4337256859943",
         "Rewe Beste Wahl Tafeltrauben Mix, kernlos", "Mixed Varieties", "10x500g", inv_code="RH",
     )
 
