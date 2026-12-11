@@ -125,18 +125,31 @@ def is_visible(item, user_group_ids):
     return any(g in targets for g in user_group_ids)
 
 
-def get_presigned_url(key):
+def get_presigned_url(key, download_filename=None):
     if not key:
         return None
+    params = {'Bucket': BUCKET_NAME, 'Key': key}
+    if download_filename:
+        params['ResponseContentDisposition'] = f'attachment; filename="{download_filename}"'
     try:
-        return s3_client.generate_presigned_url(
-            'get_object',
-            Params={'Bucket': BUCKET_NAME, 'Key': key},
-            ExpiresIn=PRESIGNED_URL_TTL_SECONDS,
-        )
+        return s3_client.generate_presigned_url('get_object', Params=params, ExpiresIn=PRESIGNED_URL_TTL_SECONDS)
     except ClientError as e:
         logger.error(f'Failed to presign {key}: {e}')
         return None
+
+
+def document_filename(doc):
+    s3_key = doc.get('s3_key', '')
+    basename = s3_key.rsplit('/', 1)[-1]
+    doc_id = doc.get('doc_id', '')
+    prefix = f'{doc_id}_'
+    return basename[len(prefix):] if basename.startswith(prefix) else basename
+
+
+def add_document_urls(doc):
+    doc['view_url'] = get_presigned_url(doc.get('s3_key'))
+    doc['download_url'] = get_presigned_url(doc.get('s3_key'), download_filename=document_filename(doc))
+    return doc
 
 
 # ---------- WhatsApp broadcast (reuses the same Business number/credentials
@@ -470,7 +483,7 @@ def handle_documents(event, method, parts):
             group_ids = get_user_group_ids(event)
             items = [i for i in items if is_visible(i, group_ids)]
         for i in items:
-            i['download_url'] = get_presigned_url(i.get('s3_key'))
+            add_document_urls(i)
         items.sort(key=lambda i: i.get('uploaded_at', ''), reverse=True)
         return json_response({'items': items})
 
@@ -480,7 +493,7 @@ def handle_documents(event, method, parts):
             return error_response('Not found', 404)
         if not is_admin(event) and not is_visible(item, get_user_group_ids(event)):
             return error_response('Not found', 404)
-        item['download_url'] = get_presigned_url(item.get('s3_key'))
+        add_document_urls(item)
         return json_response(item)
 
     if method == 'POST' and not item_id:
@@ -515,7 +528,7 @@ def handle_documents(event, method, parts):
         table.put_item(Item=item)
         if body.get('broadcast'):
             item['broadcast_result'] = do_broadcast('document', doc_id, item)
-        item['download_url'] = get_presigned_url(s3_key)
+        add_document_urls(item)
         return json_response(item, 201)
 
     if method == 'PUT' and item_id:
@@ -553,7 +566,7 @@ def handle_documents(event, method, parts):
         table.put_item(Item=existing)
         if body.get('broadcast'):
             existing['broadcast_result'] = do_broadcast('document', item_id, existing)
-        existing['download_url'] = get_presigned_url(existing.get('s3_key'))
+        add_document_urls(existing)
         return json_response(existing)
 
     if method == 'DELETE' and item_id:

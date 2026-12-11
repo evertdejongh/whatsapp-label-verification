@@ -85,6 +85,16 @@ export function Documents() {
                 <td className="d-flex gap-2">
                   <Button
                     size="sm"
+                    variant="outline-secondary"
+                    href={doc.view_url ?? undefined}
+                    disabled={!doc.view_url}
+                    target="_blank"
+                    rel="noreferrer"
+                  >
+                    View
+                  </Button>
+                  <Button
+                    size="sm"
                     variant="outline-primary"
                     href={doc.download_url ?? undefined}
                     disabled={!doc.download_url}

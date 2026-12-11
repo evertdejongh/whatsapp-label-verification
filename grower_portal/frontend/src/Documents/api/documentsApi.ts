@@ -8,6 +8,7 @@ export interface IDocument {
   target: string | string[];
   uploaded_by: string;
   uploaded_at: string;
+  view_url: string | null;
   download_url: string | null;
   broadcast_result?: { sent: number; failed: number; recipients: number; error?: string };
 }
