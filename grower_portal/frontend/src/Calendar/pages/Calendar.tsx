@@ -82,7 +82,7 @@ export function Calendar() {
               <th>Title</th>
               <th>Location</th>
               <th>Description</th>
-              <th>Audience</th>
+              {user?.isAdmin && <th>Audience</th>}
               <th></th>
             </tr>
           </thead>
@@ -96,7 +96,7 @@ export function Calendar() {
                 <td>{event.title}</td>
                 <td>{event.location}</td>
                 <td>{event.description}</td>
-                <td>{audienceLabel(event.target)}</td>
+                {user?.isAdmin && <td>{audienceLabel(event.target)}</td>}
                 <td className="d-flex gap-2">
                   {user?.isAdmin && (
                     <>

@@ -139,7 +139,7 @@ export function Documents() {
         <thead>
           <tr>
             <th>Title</th>
-            <th>Audience</th>
+            {user?.isAdmin && <th>Audience</th>}
             <th>Uploaded</th>
             <th></th>
           </tr>
@@ -148,7 +148,7 @@ export function Documents() {
           {docsInSelectedCategory.map((doc) => (
             <tr key={doc.doc_id}>
               <td>{doc.title}</td>
-              <td>{audienceLabel(doc.target)}</td>
+              {user?.isAdmin && <td>{audienceLabel(doc.target)}</td>}
               <td>{new Date(doc.uploaded_at).toLocaleString()}</td>
               <td className="d-flex gap-2">
                 <Button
