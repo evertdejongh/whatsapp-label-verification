@@ -7,7 +7,7 @@ workflows:
         - spec_portal_keystore
       vars:
         PACKAGE_NAME: "za.co.dolesa.specportal"
-      node: 20
+      node: 24
       java: 21
     scripts:
       - name: Install npm dependencies
@@ -62,7 +62,7 @@ workflows:
       vars:
         XCODE_PROJECT: "grower_portal/frontend/ios/App/App.xcodeproj"
         XCODE_SCHEME: "App"
-      node: 20
+      node: 24
       xcode: latest
     scripts:
       - name: Install npm dependencies
