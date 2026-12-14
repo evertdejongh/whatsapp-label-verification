@@ -56,9 +56,19 @@ workflows:
       # Developer team, multiple apps.
       app_store_connect: Codemagic CI (Admin)
     environment:
+      # Switched from distribution_type/bundle_identifier (API auto-match) to
+      # explicit named references -- Codemagic can only use a certificate it
+      # generated itself (holds the private key for), and only matches
+      # profiles already registered in its own Code signing identities
+      # store, not just anything visible via the App Store Connect API. Both
+      # "dole_distribution" (cert, shared with DoleMobile) and
+      # "spec_portal_profile" (profile, fetched from App Store Connect) were
+      # registered there first.
       ios_signing:
-        distribution_type: app_store
-        bundle_identifier: za.co.dolesa.specportal
+        provisioning_profiles:
+          - spec_portal_profile
+        certificates:
+          - dole_distribution
       vars:
         XCODE_PROJECT: "grower_portal/frontend/ios/App/App.xcodeproj"
         XCODE_SCHEME: "App"
