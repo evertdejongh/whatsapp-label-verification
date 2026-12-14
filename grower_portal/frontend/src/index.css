@@ -1,0 +1,8 @@
+/* iOS (Capacitor WebView) has no browser chrome reserving space for the
+   notch/status bar -- without this, the first bit of page content renders
+   underneath it. viewport-fit=cover in index.html is required for
+   env(safe-area-inset-*) to report non-zero values at all. */
+body {
+  padding-top: env(safe-area-inset-top);
+  padding-bottom: env(safe-area-inset-bottom);
+}
