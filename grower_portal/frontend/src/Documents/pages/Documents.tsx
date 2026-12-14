@@ -1,12 +1,10 @@
 import { useMemo, useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import Spinner from 'react-bootstrap/Spinner';
-import Table from 'react-bootstrap/Table';
 import Button from 'react-bootstrap/Button';
 import Badge from 'react-bootstrap/Badge';
 import Modal from 'react-bootstrap/Modal';
 import Form from 'react-bootstrap/Form';
-import ListGroup from 'react-bootstrap/ListGroup';
 import { toast } from 'react-toastify';
 import { PageHeading } from '../../Shared/components/PageHeading';
 import { useAuth } from '../../Shared/context/AuthContext';
@@ -14,6 +12,19 @@ import { TargetPicker } from '../../Admin/components/TargetPicker';
 import { CategoryPicker } from '../../Categories/components/CategoryPicker';
 import { documentsApi, UNCATEGORIZED, type IDocument } from '../api/documentsApi';
 import { groupsApi } from '../../Groups/api/groupsApi';
+
+function formatTimestamp(iso: string) {
+  const date = new Date(iso);
+  const now = new Date();
+  if (date.toDateString() === now.toDateString()) {
+    return date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+  }
+  const diffDays = Math.floor((now.getTime() - date.getTime()) / 86400000);
+  if (diffDays < 7) {
+    return date.toLocaleDateString([], { weekday: 'long' });
+  }
+  return date.toLocaleDateString();
+}
 
 export function Documents() {
   const { user } = useAuth();
@@ -39,7 +50,10 @@ export function Documents() {
     return [...counts.entries()].sort(([a], [b]) => a.localeCompare(b));
   }, [documents]);
 
-  const docsInSelectedCategory = (documents ?? []).filter((doc) => categoryOf(doc) === selectedCategory);
+  const visibleDocs = useMemo(() => {
+    const items = selectedCategory ? (documents ?? []).filter((doc) => categoryOf(doc) === selectedCategory) : documents ?? [];
+    return [...items].sort((a, b) => new Date(b.uploaded_at).getTime() - new Date(a.uploaded_at).getTime());
+  }, [documents, selectedCategory]);
 
   const removeMutation = useMutation({
     mutationFn: (id: string) => documentsApi.remove(id),
@@ -74,11 +88,11 @@ export function Documents() {
     setReplacementFile(null);
   };
 
-  const audienceLabel = (target: string | string[]) => {
-    if (target === 'all') return <Badge bg="secondary">All growers</Badge>;
+  const audienceChips = (target: string | string[]) => {
+    if (target === 'all') return <Badge bg="secondary" className="rounded-pill fw-normal">All growers</Badge>;
     const ids = Array.isArray(target) ? target : [target];
     return ids.map((id) => (
-      <Badge bg="secondary" className="me-1" key={id}>
+      <Badge bg="secondary" className="rounded-pill fw-normal me-1" key={id}>
         {groups?.find((g) => g.group_id === id)?.name ?? id}
       </Badge>
     ));
@@ -102,58 +116,58 @@ export function Documents() {
     );
   }
 
-  if (!selectedCategory) {
-    return (
-      <div>
-        <PageHeading title="Documents" />
-        <h6 className="text-muted mb-3">Categories</h6>
-        <ListGroup>
-          {categories.map(([name, count]) => (
-            <ListGroup.Item
-              key={name}
-              action
-              onClick={() => setSelectedCategory(name)}
-              className="d-flex align-items-center justify-content-between"
-            >
-              <span>
-                <span className="me-2" aria-hidden>📁</span>
-                {name}
-              </span>
-              <Badge bg="light" text="dark" pill>{count}</Badge>
-            </ListGroup.Item>
-          ))}
-        </ListGroup>
-      </div>
-    );
-  }
-
   return (
     <div>
-      <div className="d-flex align-items-center mb-3">
-        <Button variant="link" className="p-0 me-2" onClick={() => setSelectedCategory(null)}>
-          &larr; Categories
+      <PageHeading title="Documents" />
+
+      <div className="d-flex gap-2 mb-3 pb-1" style={{ overflowX: 'auto' }}>
+        <Button
+          size="sm"
+          variant={selectedCategory === null ? 'dark' : 'outline-secondary'}
+          className="rounded-pill flex-shrink-0"
+          onClick={() => setSelectedCategory(null)}
+        >
+          All
         </Button>
-        <h4 className="mb-0">{selectedCategory}</h4>
+        {categories.map(([name, count]) => (
+          <Button
+            key={name}
+            size="sm"
+            variant={selectedCategory === name ? 'dark' : 'outline-secondary'}
+            className="rounded-pill flex-shrink-0"
+            onClick={() => setSelectedCategory(name)}
+          >
+            {name} <span className="opacity-75">{count}</span>
+          </Button>
+        ))}
       </div>
-      <Table responsive hover>
-        <thead>
-          <tr>
-            <th>Title</th>
-            {user?.isAdmin && <th>Audience</th>}
-            <th>Uploaded</th>
-            <th></th>
-          </tr>
-        </thead>
-        <tbody>
-          {docsInSelectedCategory.map((doc) => (
-            <tr key={doc.doc_id}>
-              <td>{doc.title}</td>
-              {user?.isAdmin && <td>{audienceLabel(doc.target)}</td>}
-              <td>{new Date(doc.uploaded_at).toLocaleString()}</td>
-              <td className="d-flex gap-2">
+
+      <div className="rounded overflow-hidden" style={{ background: '#1c1f26' }}>
+        {visibleDocs.map((doc, i) => (
+          <div
+            key={doc.doc_id}
+            className="d-flex align-items-start px-3 py-3"
+            style={{ borderTop: i === 0 ? 'none' : '1px solid #2b2f38' }}
+          >
+            <div
+              className="d-flex align-items-center justify-content-center flex-shrink-0 rounded"
+              style={{ width: 40, height: 40, background: '#2b2f38', fontSize: '1.2rem' }}
+              aria-hidden
+            >
+              📄
+            </div>
+            <div className="flex-grow-1 ms-3" style={{ minWidth: 0 }}>
+              <div className="d-flex justify-content-between align-items-start gap-2">
+                <span className="fw-bold text-white text-truncate">{doc.title}</span>
+                <span className="text-white-50 small flex-shrink-0">{formatTimestamp(doc.uploaded_at)}</span>
+              </div>
+              <div className="text-white-50 small mb-2">{categoryOf(doc)}</div>
+              <div className="d-flex flex-wrap gap-1 align-items-center">
+                {user?.isAdmin && audienceChips(doc.target)}
                 <Button
                   size="sm"
-                  variant="outline-secondary"
+                  variant="outline-light"
+                  className="rounded-pill"
                   href={doc.view_url ?? undefined}
                   disabled={!doc.view_url}
                   target="_blank"
@@ -163,7 +177,8 @@ export function Documents() {
                 </Button>
                 <Button
                   size="sm"
-                  variant="outline-primary"
+                  variant="light"
+                  className="rounded-pill"
                   href={doc.download_url ?? undefined}
                   disabled={!doc.download_url}
                   target="_blank"
@@ -173,19 +188,24 @@ export function Documents() {
                 </Button>
                 {user?.isAdmin && (
                   <>
-                    <Button size="sm" variant="outline-secondary" onClick={() => openEdit(doc)}>
+                    <Button size="sm" variant="outline-light" className="rounded-pill" onClick={() => openEdit(doc)}>
                       Edit
                     </Button>
-                    <Button size="sm" variant="outline-danger" onClick={() => removeMutation.mutate(doc.doc_id)}>
+                    <Button
+                      size="sm"
+                      variant="outline-danger"
+                      className="rounded-pill"
+                      onClick={() => removeMutation.mutate(doc.doc_id)}
+                    >
                       Delete
                     </Button>
                   </>
                 )}
-              </td>
-            </tr>
-          ))}
-        </tbody>
-      </Table>
+              </div>
+            </div>
+          </div>
+        ))}
+      </div>
 
       <Modal show={!!editing} onHide={() => setEditing(null)}>
         <Modal.Header closeButton><Modal.Title>Edit document</Modal.Title></Modal.Header>
