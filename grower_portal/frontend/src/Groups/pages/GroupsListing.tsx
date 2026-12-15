@@ -5,13 +5,19 @@ import Form from 'react-bootstrap/Form';
 import Button from 'react-bootstrap/Button';
 import { toast } from 'react-toastify';
 import { PageHeading } from '../../Shared/components/PageHeading';
+import { SortableTh } from '../../Shared/components/SortableTh';
+import { useSort } from '../../Shared/hooks/useSort';
+import { naturalCompare } from '../../Shared/utils/naturalCompare';
 import { groupsApi } from '../api/groupsApi';
+
+type SortField = 'name' | 'description';
 
 export function GroupsListing() {
   const queryClient = useQueryClient();
   const { data: groups } = useQuery({ queryKey: ['groups'], queryFn: groupsApi.list });
   const [name, setName] = useState('');
   const [description, setDescription] = useState('');
+  const { sortField, sortDir, toggleSort } = useSort<SortField>('name');
 
   const createMutation = useMutation({
     mutationFn: () => groupsApi.create({ name, description }),
@@ -51,13 +57,15 @@ export function GroupsListing() {
       <Table responsive hover>
         <thead>
           <tr>
-            <th>Name</th>
-            <th>Description</th>
+            <SortableTh field="name" label="Name" sortField={sortField} sortDir={sortDir} onSort={toggleSort} />
+            <SortableTh field="description" label="Description" sortField={sortField} sortDir={sortDir} onSort={toggleSort} />
             <th></th>
           </tr>
         </thead>
         <tbody>
-          {groups?.map((g) => (
+          {[...(groups ?? [])]
+            .sort((a, b) => naturalCompare(a[sortField] ?? '', b[sortField] ?? '') * (sortDir === 'asc' ? 1 : -1))
+            .map((g) => (
             <tr key={g.group_id}>
               <td>{g.name}</td>
               <td>{g.description}</td>

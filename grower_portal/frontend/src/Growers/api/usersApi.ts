@@ -30,7 +30,8 @@ export const usersApi = {
     group_ids?: string[];
     role?: 'grower' | 'admin';
   }) => httpClient.post<IGrowerUser>('/users', data).then((r) => r.data),
-  update: (id: string, data: Partial<Pick<IGrowerUser, 'display_name' | 'phone' | 'agent_code' | 'group_ids' | 'status'>>) =>
+  update: (id: string, data: Partial<Pick<IGrowerUser, 'display_name' | 'phone' | 'agent_code' | 'group_ids' | 'status' | 'role'>>) =>
     httpClient.put<IGrowerUser>(`/users/${id}`, data).then((r) => r.data),
   deactivate: (id: string) => httpClient.delete(`/users/${id}`),
+  resendInvite: (id: string) => httpClient.post(`/users/${id}/resend-invite`),
 };

@@ -5,6 +5,9 @@ import Form from 'react-bootstrap/Form';
 import Button from 'react-bootstrap/Button';
 import { toast } from 'react-toastify';
 import { PageHeading } from '../../Shared/components/PageHeading';
+import { SortableTh } from '../../Shared/components/SortableTh';
+import { useSort } from '../../Shared/hooks/useSort';
+import { naturalCompare } from '../../Shared/utils/naturalCompare';
 import { categoriesApi } from '../api/categoriesApi';
 
 export function CategoriesListing() {
@@ -13,6 +16,7 @@ export function CategoriesListing() {
   const [name, setName] = useState('');
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editingName, setEditingName] = useState('');
+  const { sortField, sortDir, toggleSort } = useSort<'name'>('name');
 
   const createMutation = useMutation({
     mutationFn: () => categoriesApi.create({ name }),
@@ -60,12 +64,14 @@ export function CategoriesListing() {
       <Table responsive hover>
         <thead>
           <tr>
-            <th>Name</th>
+            <SortableTh field="name" label="Name" sortField={sortField} sortDir={sortDir} onSort={toggleSort} />
             <th></th>
           </tr>
         </thead>
         <tbody>
-          {categories?.map((c) => (
+          {[...(categories ?? [])]
+            .sort((a, b) => naturalCompare(a.name, b.name) * (sortDir === 'asc' ? 1 : -1))
+            .map((c) => (
             <tr key={c.category_id}>
               <td>
                 {editingId === c.category_id ? (

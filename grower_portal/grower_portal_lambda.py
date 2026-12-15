@@ -348,6 +348,7 @@ def handle_categories(event, method, parts):
 def handle_users(event, method, parts):
     table = dynamodb.Table(USERS_TABLE)
     item_id = parts[1] if len(parts) > 1 else None
+    action = parts[2] if len(parts) > 2 else None
 
     if method == 'GET' and item_id == 'me':
         uid = get_user_id(event)
@@ -371,6 +372,31 @@ def handle_users(event, method, parts):
             return denied
         item = table.get_item(Key={'user_id': item_id}).get('Item')
         return json_response(item) if item else error_response('Not found', 404)
+
+    if method == 'POST' and item_id and action == 'resend-invite':
+        denied = require_admin(event)
+        if denied:
+            return denied
+        if not USER_POOL_ID:
+            return error_response('USER_POOL_ID not configured', 500)
+        existing = table.get_item(Key={'user_id': item_id}).get('Item')
+        if not existing:
+            return error_response('Not found', 404)
+        try:
+            cognito.admin_create_user(
+                UserPoolId=USER_POOL_ID,
+                Username=existing['email'],
+                MessageAction='RESEND',
+                DesiredDeliveryMediums=['EMAIL'],
+            )
+        except ClientError as e:
+            code = e.response.get('Error', {}).get('Code')
+            if code == 'UserNotFoundException':
+                return error_response('Cognito account not found for this user', 404)
+            return error_response(
+                'Could not resend invite -- this user may have already signed in and set their password', 400,
+            )
+        return json_response({'invited': item_id})
 
     if method == 'POST' and not item_id:
         denied = require_admin(event)
@@ -425,9 +451,36 @@ def handle_users(event, method, parts):
         if not existing:
             return error_response('Not found', 404)
         body = parse_body(event)
-        for f in ('display_name', 'phone', 'agent_code', 'group_ids', 'status'):
+        prev_role = existing.get('role', 'grower')
+        prev_status = existing.get('status', 'active')
+        for f in ('display_name', 'phone', 'agent_code', 'group_ids', 'status', 'role'):
             if f in body:
                 existing[f] = body[f]
+
+        new_role = existing.get('role', 'grower')
+        if 'role' in body and new_role != prev_role and USER_POOL_ID:
+            try:
+                cognito.admin_remove_user_from_group(
+                    UserPoolId=USER_POOL_ID, Username=existing['email'],
+                    GroupName='Admins' if prev_role == 'admin' else 'Growers',
+                )
+                cognito.admin_add_user_to_group(
+                    UserPoolId=USER_POOL_ID, Username=existing['email'],
+                    GroupName='Admins' if new_role == 'admin' else 'Growers',
+                )
+            except ClientError as e:
+                logger.error(f'Failed to update Cognito group for {existing["email"]}: {e}')
+
+        new_status = existing.get('status', 'active')
+        if 'status' in body and new_status != prev_status and USER_POOL_ID:
+            try:
+                if new_status == 'active':
+                    cognito.admin_enable_user(UserPoolId=USER_POOL_ID, Username=existing['email'])
+                else:
+                    cognito.admin_disable_user(UserPoolId=USER_POOL_ID, Username=existing['email'])
+            except ClientError as e:
+                logger.error(f'Failed to update Cognito status for {existing["email"]}: {e}')
+
         table.put_item(Item=existing)
         return json_response(existing)
 
