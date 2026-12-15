@@ -8,6 +8,7 @@ import Form from 'react-bootstrap/Form';
 import { toast } from 'react-toastify';
 import { PageHeading } from '../../Shared/components/PageHeading';
 import { useAuth } from '../../Shared/context/AuthContext';
+import { naturalCompare } from '../../Shared/utils/naturalCompare';
 import { TargetPicker } from '../../Admin/components/TargetPicker';
 import { CategoryPicker } from '../../Categories/components/CategoryPicker';
 import { documentsApi, UNCATEGORIZED, type IDocument } from '../api/documentsApi';
@@ -34,6 +35,8 @@ export function Documents() {
 
   const [selectedCategory, setSelectedCategory] = useState<string | null>(null);
   const [search, setSearch] = useState('');
+  const [sortField, setSortField] = useState<'title' | 'category' | 'date'>('date');
+  const [sortDir, setSortDir] = useState<'asc' | 'desc'>('desc');
   const [editing, setEditing] = useState<IDocument | null>(null);
   const [editTitle, setEditTitle] = useState('');
   const [editCategory, setEditCategory] = useState('');
@@ -41,6 +44,15 @@ export function Documents() {
   const [replacementFile, setReplacementFile] = useState<File | null>(null);
 
   const categoryOf = (doc: IDocument) => doc.category?.trim() || UNCATEGORIZED;
+
+  const toggleSort = (field: 'title' | 'category' | 'date') => {
+    if (sortField === field) {
+      setSortDir((dir) => (dir === 'asc' ? 'desc' : 'asc'));
+    } else {
+      setSortField(field);
+      setSortDir(field === 'date' ? 'desc' : 'asc');
+    }
+  };
 
   const categories = useMemo(() => {
     const counts = new Map<string, number>();
@@ -59,8 +71,13 @@ export function Documents() {
         (doc) => doc.title.toLowerCase().includes(query) || categoryOf(doc).toLowerCase().includes(query),
       );
     }
-    return [...items].sort((a, b) => new Date(b.uploaded_at).getTime() - new Date(a.uploaded_at).getTime());
-  }, [documents, selectedCategory, search]);
+    const dir = sortDir === 'asc' ? 1 : -1;
+    return [...items].sort((a, b) => {
+      if (sortField === 'title') return naturalCompare(a.title, b.title) * dir;
+      if (sortField === 'category') return naturalCompare(categoryOf(a), categoryOf(b)) * dir;
+      return (new Date(a.uploaded_at).getTime() - new Date(b.uploaded_at).getTime()) * dir;
+    });
+  }, [documents, selectedCategory, search, sortField, sortDir]);
 
   const removeMutation = useMutation({
     mutationFn: (id: string) => documentsApi.remove(id),
@@ -158,6 +175,26 @@ export function Documents() {
       </div>
 
       {visibleDocs.length === 0 && <p className="text-muted">No documents match your search.</p>}
+
+      <div className="d-flex align-items-center gap-3 px-2 mb-2">
+        <span className="text-white-50 small">Sort by</span>
+        {([
+          ['title', 'Title'],
+          ['category', 'Category'],
+          ['date', 'Date'],
+        ] as const).map(([field, label]) => (
+          <button
+            key={field}
+            type="button"
+            className="btn btn-link btn-sm p-0 text-decoration-none fw-semibold"
+            style={{ color: sortField === field ? '#fff' : 'var(--bs-secondary-color)' }}
+            onClick={() => toggleSort(field)}
+          >
+            {label}
+            {sortField === field && <span className="ms-1">{sortDir === 'asc' ? '▲' : '▼'}</span>}
+          </button>
+        ))}
+      </div>
 
       <div className="rounded overflow-hidden" style={{ background: '#1c1f26' }}>
         {visibleDocs.map((doc, i) => (
