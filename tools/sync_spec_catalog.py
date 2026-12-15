@@ -46,7 +46,7 @@ SPEC_ROWS = [
   },
   {
     "spec_code": "1E",
-    "description": "1e DOLE 11 x 500 g heat seal punnets",
+    "description": "1e DOLE | 11 x 500 g heat seal punnets",
     "pdf_url": ""
   },
   {
@@ -91,12 +91,12 @@ SPEC_ROWS = [
   },
   {
     "spec_code": "7B",
-    "description": "7b EVEREST FRESH 10 x 500 g clamshell punnets, mixed varieties (RX), no label",
+    "description": "7b EVEREST FRESH | 10 x 500 g clamshell punnets, mixed varieties (RX), no label",
     "pdf_url": ""
   },
   {
     "spec_code": "8A",
-    "description": "EDEKA: | 10 x 500g clamshell punnets | GUT & G\u00dcNSTIG label",
+    "description": "EDEKA | 10 x 500g clamshell punnets | GUT & G\u00dcNSTIG label",
     "pdf_url": ""
   },
   {
@@ -116,7 +116,7 @@ SPEC_ROWS = [
   },
   {
     "spec_code": "8E",
-    "description": "EDEKA | NETTO | 10x500g clamshell punnets | Trauben Mix label",
+    "description": "EDEKA NETTO | 10x500g clamshell punnets | Trauben Mix label",
     "pdf_url": ""
   },
   {
@@ -126,7 +126,7 @@ SPEC_ROWS = [
   },
   {
     "spec_code": "8G",
-    "description": "8g EDEKA 7 x 650 g ziplock - Herzstűcke",
+    "description": "8g EDEKA | 7 x 650 g ziplock - Herzst\u00fccke",
     "pdf_url": ""
   },
   {
@@ -186,7 +186,7 @@ SPEC_ROWS = [
   },
   {
     "spec_code": "13D",
-    "description": "REWE: | 10x500g clamshell punnets | Beste Wahl Mix label",
+    "description": "REWE | 10x500g clamshell punnets | Beste Wahl Mix label",
     "pdf_url": ""
   },
   {
@@ -196,7 +196,7 @@ SPEC_ROWS = [
   },
   {
     "spec_code": "14B",
-    "description": "14b ISRAEL 4.5 kg sliderbags",
+    "description": "14b ISRAEL | 4.5 kg sliderbags",
     "pdf_url": ""
   },
   {
@@ -206,7 +206,7 @@ SPEC_ROWS = [
   },
   {
     "spec_code": "15B",
-    "description": "15b RUSSIA 10x500g clamshell punnets - RVI label",
+    "description": "15b RUSSIA | 10x500g clamshell punnets - RVI label",
     "pdf_url": ""
   },
   {
@@ -251,7 +251,7 @@ SPEC_ROWS = [
   },
   {
     "spec_code": "17B",
-    "description": "KINGDOM OF | SAUDI ARABIA | 4.5 kg",
+    "description": "KINGDOM OF SAUDI ARABIA | 4.5 kg",
     "pdf_url": ""
   },
   {
@@ -261,7 +261,7 @@ SPEC_ROWS = [
   },
   {
     "spec_code": "17D",
-    "description": "17d VIETNAM 4.5 kg",
+    "description": "17d VIETNAM | 4.5 kg",
     "pdf_url": ""
   },
   {

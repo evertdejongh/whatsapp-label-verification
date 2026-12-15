@@ -15,9 +15,16 @@ description is overwritten.
 
 Usage:
   python tools/extract_title_block.py [--no-live] [SPEC_CODE ...]
+  python tools/extract_title_block.py --clean-only [--dry-run] [--no-live] [SPEC_CODE ...]
 
   With no spec codes, processes every spec catalog entry with a pdf_url
-  set.
+  set (--clean-only: every catalog entry).
+
+  --clean-only skips the PDF + Gemini step and just re-runs the title
+  cleanup (spec_title_normalize.py) over the descriptions already in the
+  live table -- fixes wrapped names ("EDEKA | NETTO"), a missing pack-size
+  split ("SAUDI ARABIA 4.5 kg") and umlaut artifacts ("Herzst\u0171cke")
+  without re-transcribing anything. --dry-run prints the changes only.
 """
 import argparse
 import base64
@@ -31,6 +38,8 @@ import urllib.request
 
 import boto3
 import pymupdf
+
+from spec_title_normalize import normalize_segments, normalize_title
 
 PROFILE = "evertj-dev"
 REGION = "us-east-2"
@@ -50,8 +59,11 @@ PROMPT = (
     "format, and the label type (e.g. \"USA\", \"DAYKA & HACKETT for "
     "SAM'S CLUB\", \"6 x 1.36 kg (3 lbs) Punnets\", \"Double sided "
     "labels\"). Transcribe each line of text inside that block exactly "
-    "as printed, in reading order top to bottom. Ignore everything else "
-    "on the page.\n"
+    "as printed, in reading order top to bottom. If one name or phrase "
+    "wraps over two printed lines (e.g. \"KINGDOM OF\" / \"SAUDI "
+    "ARABIA\", or \"EDEKA\" / \"NETTO\"), return it as ONE string. "
+    "Keep German umlauts as the plain characters \u00e4 \u00f6 \u00fc "
+    "\u00c4 \u00d6 \u00dc. Ignore everything else on the page.\n"
     "Respond with ONLY a JSON array of strings, one per line, nothing "
     "else -- no commentary, no markdown fences."
 )
@@ -140,7 +152,7 @@ def extract_description(code, api_key, dynamodb):
     if not (isinstance(lines, list) and lines and all(isinstance(l, str) for l in lines)):
         raise RuntimeError(f"Unexpected response: {raw!r}")
 
-    return " | ".join(line.strip() for line in lines if line.strip())
+    return " | ".join(normalize_segments(lines))
 
 
 def find_catalog_specs(dynamodb):
@@ -173,11 +185,56 @@ def patch_sync_script(new_descriptions):
         f.write(new_content)
 
 
+def clean_existing(dynamodb, codes):
+    table = dynamodb.Table(TABLE_NAME)
+    items = []
+    resp = table.scan()
+    items.extend(resp.get('Items', []))
+    while 'LastEvaluatedKey' in resp:
+        resp = table.scan(ExclusiveStartKey=resp['LastEvaluatedKey'])
+        items.extend(resp.get('Items', []))
+
+    wanted = set(codes)
+    changes = {}
+    for item in sorted(items, key=lambda i: i['spec_code']):
+        code = item['spec_code']
+        if wanted and code not in wanted:
+            continue
+        old = item.get('description') or ''
+        new = normalize_title(old)
+        if new != old:
+            changes[code] = new
+            print(f"[{code}] {old}\n{' ' * (len(code) + 3)}-> {new}", file=sys.stderr)
+    return changes
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument('specs', nargs='*', help='Spec codes to process (default: every spec catalog entry with a pdf_url set)')
     parser.add_argument('--no-live', action='store_true', help="Don't update the live whatsapp-spec-catalog DynamoDB table, only the local sync script")
+    parser.add_argument('--clean-only', action='store_true', help="Skip the PDF/Gemini step; only clean up the existing descriptions")
+    parser.add_argument('--dry-run', action='store_true', help="With --clean-only: print the changes, write nothing")
     args = parser.parse_args()
+
+    if args.clean_only:
+        dynamodb = get_dynamodb_resource()
+        changes = clean_existing(dynamodb, [c.upper() for c in args.specs])
+        if args.dry_run or not changes:
+            print(f"{len(changes)} description(s) would change." if args.dry_run
+                  else "Nothing to clean.")
+            return
+        patch_sync_script(changes)
+        if not args.no_live:
+            table = dynamodb.Table(TABLE_NAME)
+            for code, desc in changes.items():
+                table.update_item(
+                    Key={'spec_code': code},
+                    UpdateExpression='SET description = :d',
+                    ExpressionAttributeValues={':d': desc},
+                )
+        print(f"Cleaned {len(changes)} description(s) "
+              f"(local script{'' if args.no_live else ' + live DynamoDB table'}).")
+        return
 
     try:
         api_key = get_gemini_api_key()
