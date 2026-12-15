@@ -12,7 +12,7 @@ export function Header() {
 
   return (
     <Navbar bg="dark" variant="dark" expand="lg" className="px-3" expanded={expanded} onToggle={setExpanded}>
-      <Navbar.Brand as={Link} to="/documents" onClick={close}>Dole Grower Portal</Navbar.Brand>
+      <Navbar.Brand as={Link} to="/documents" onClick={close}>Dole Spec Portal</Navbar.Brand>
       <Navbar.Toggle aria-controls="main-nav" />
       <Navbar.Collapse id="main-nav">
         <Nav className="me-auto">

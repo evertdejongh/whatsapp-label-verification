@@ -205,7 +205,7 @@ def do_broadcast(item_type, item_id, item):
 
     recipients = get_recipients_for_target(item.get('target', 'all'))
     title = item.get('title') or item_type.capitalize()
-    message = f"Dole Grower Portal -- new {item_type}: {title}\n{PORTAL_URL}"
+    message = f"Dole Spec Portal -- new {item_type}: {title}\n{PORTAL_URL}"
 
     notify_table = dynamodb.Table(NOTIFY_LOG_TABLE)
     sent, failed = 0, 0

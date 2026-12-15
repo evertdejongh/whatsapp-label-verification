@@ -46,7 +46,7 @@ else
   cat > "${CONFIG_FILE}" <<JSON
 {
   "CallerReference": "grower-portal-${ENV_NAME}-$(date +%s)",
-  "Comment": "Dole Grower Portal frontend -- ${ENV_NAME}",
+  "Comment": "Dole Spec Portal frontend -- ${ENV_NAME}",
   "Enabled": true,
   "DefaultRootObject": "index.html",
   "Origins": {
