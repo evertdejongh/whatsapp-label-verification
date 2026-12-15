@@ -2,8 +2,8 @@
   "layout_agnostic": true,
   "extract_fields": {
     "GTIN": "the number printed directly below the barcode next to the 'GTIN' heading (no parenthetical AI prefix on this label style)",
-    "GGN": "the 13-digit GGN number printed next to the 'GGN:' heading in the top-left box (the same number also appears as the human-readable caption beside the GLN/GGN barcode graphic)",
-    "PUC": null,
+    "GGN": "the 13-digit GGN number(s) printed next to the 'GGN:' heading in the top-left box (the same number also appears as the human-readable caption beside the GLN/GGN barcode graphic). Some labels print more than one GGN here -- if so, transcribe all of them exactly as printed, including any '/' separator",
+    "PUC": "the PUC code(s) printed next to the 'PUC:' heading in the top-left box. Some labels print more than one PUC -- if so, list every PUC printed, in order, separated by ' / ' (e.g. 'D0200 / A0130')",
     "Variety": "the value printed next to the 'Variety/Sorte' heading",
     "Pack": null,
     "InventoryCode": null,
@@ -104,7 +104,8 @@
         "PUC": "field:PUC"
       },
       "compare_attribute": "GGN",
-      "compare_zone": "GGN"
+      "compare_zone": "GGN",
+      "multi_value": true
     },
     {
       "name": "Variety lookup",

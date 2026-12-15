@@ -2031,6 +2031,97 @@ def validate_label_layout(uploaded_bytes, spec_code, debug_key_prefix=None):
                     elif not lookup_failed:
                         failed_zones.append(f"{rule_name} (No matching reference entry found)")
                         continue
+            elif rule.get("multi_value"):
+                # Some carton/punnet labels (confirmed on 9B, and REWE's 13A-13D
+                # carton labels) print more than one PUC in the Key box, each
+                # with its own Block code -- but nothing on the label says
+                # which PUC pairs with which of the (one or more) GGNs also
+                # printed next to "Grower:". Rather than guess a pairing, every
+                # PUC is looked up and checked independently against the same
+                # compare_zone text: each PUC's reference-table GGN only needs
+                # to appear SOMEWHERE in that text (which already holds all the
+                # GGNs printed, "/"-separated, if there's more than one) --
+                # this naturally covers "1 GGN on label -> both PUCs must match
+                # it" and "2 GGNs -> check every PUC/GGN combination" the same
+                # way, since content_matches is already a substring check.
+                if len(key_spec) != 1:
+                    failed_zones.append(f"{rule_name} (multi_value rule requires exactly one key attribute)")
+                    continue
+                key_attribute, value_spec = next(iter(key_spec.items()))
+                raw_value = resolve_lookup_value(value_spec, extracted_fields, config_data, rule_results)
+                tokens = split_zone_tokens([str(raw_value)]) if raw_value else []
+
+                if not tokens:
+                    failed_zones.append(f"{rule_name} (Could not resolve {key_attribute} for lookup)")
+                    continue
+
+                actual_text = (
+                    get_compare_text(compare_zone, zone_content, extracted_fields, text_blocks)
+                    if compare_zone else None
+                )
+
+                token_failures = []
+                for token in tokens:
+                    token_norm = normalize_zone_text([token])
+                    try:
+                        table = dynamodb.Table(rule.get("table"))
+                        item = table.get_item(Key={key_attribute: token_norm}).get('Item')
+                        if not item:
+                            for variant in generate_digit_confusion_variants(token_norm):
+                                if variant == token_norm:
+                                    continue
+                                variant_item = table.get_item(Key={key_attribute: variant}).get('Item')
+                                if variant_item:
+                                    logger.info(
+                                        f"Lookup rule '{rule_name}' resolved '{token_norm}' via "
+                                        f"digit-confusion retry -> '{variant}'"
+                                    )
+                                    warnings.append(
+                                        f"{rule_name}: only matched after correcting a likely 5/6 misread "
+                                        f"('{token_norm}' -> '{variant}') -- consider a sharper photo"
+                                    )
+                                    item = variant_item
+                                    break
+                    except Exception as e:
+                        logger.error(f"Lookup rule '{rule_name}' table query failed: {str(e)}")
+                        token_failures.append(f"{token_norm} (lookup failed)")
+                        continue
+
+                    if not item:
+                        token_failures.append(f"{key_attribute} '{token_norm}' not found in reference table")
+                        continue
+
+                    if not compare_attribute or not compare_zone:
+                        continue
+
+                    expected_value = str(item.get(compare_attribute, "")).strip().upper()
+                    if expected_value and actual_text is not None:
+                        matched = content_matches(expected_value, actual_text)
+                        if not matched:
+                            for variant in generate_digit_confusion_variants(actual_text):
+                                if content_matches(expected_value, variant):
+                                    logger.info(
+                                        f"Lookup rule '{rule_name}' matched '{token_norm}' via "
+                                        f"digit-confusion retry: '{variant}'"
+                                    )
+                                    warnings.append(
+                                        f"{rule_name}: only matched after correcting a likely 5/6 misread "
+                                        f"('{actual_text}' -> '{variant}') -- consider a sharper photo"
+                                    )
+                                    matched = True
+                                    break
+                        if not matched:
+                            token_failures.append(
+                                f"{key_attribute} '{token_norm}' expects {compare_attribute} "
+                                f"'{expected_value}', not found on label"
+                            )
+
+                if token_failures:
+                    failed_zones.append(f"{rule_name} ({'; '.join(token_failures)})")
+                else:
+                    passed_zones += 1
+                    passed_zone_names.append(rule_name)
+                continue
             else:
                 # Most rules have just one key shape, but a table can have an
                 # exception needing an extra key attribute -- e.g. the REWE

@@ -1,11 +1,11 @@
 {
   "layout_agnostic": true,
   "extract_fields": {
-    "PUC": null,
+    "PUC": "the PUC code(s) printed next to the 'PUC:' heading(s) in the 'Key' box near the bottom-left of the label (e.g. 'D0200'). Some labels print more than one PUC/Block pair in that box (one per line) -- if so, list every PUC printed, in order, separated by ' / ' (e.g. 'D0200 / A0130'). Only the PUC codes themselves, never the Block codes",
     "Variety": null,
     "Pack": "the short alphanumeric pack code printed in the small grid of boxes near the top of the label, next to a 'Pack' heading (e.g. 'A05D') -- NOT the 'Inner Packaging' size description elsewhere on the label (e.g. '10x500g'), which is a different field",
     "InventoryCode": null,
-    "GrowerGGN": "the 13-digit GGN number printed directly next to the 'Grower:' heading -- do not confuse this with the Packhouse's own GGN (printed alongside/after the Packhouse address block -- often the same number, since Grower and Packhouse are frequently the same operation) or with the Supplier's registration number/GLN, which belongs to a completely different company",
+    "GrowerGGN": "the 13-digit GGN number(s) printed directly next to the 'Grower:' heading -- do not confuse this with the Packhouse's own GGN (printed alongside/after the Packhouse address block -- often the same number, since Grower and Packhouse are frequently the same operation) or with the Supplier's registration number/GLN, which belongs to a completely different company. Some labels print more than one GGN here (e.g. '4063651361704 / 4049928403513') -- if so, transcribe all of them exactly as printed, including the '/' separator",
     "Packhouse": null,
     "Key": null,
     "Brand": null,
@@ -123,7 +123,8 @@
         "PUC": "field:PUC"
       },
       "compare_attribute": "GGN",
-      "compare_zone": "GrowerGGN"
+      "compare_zone": "GrowerGGN",
+      "multi_value": true
     },
     {
       "name": "Variety lookup",
