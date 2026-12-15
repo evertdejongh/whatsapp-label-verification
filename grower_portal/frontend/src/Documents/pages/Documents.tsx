@@ -33,6 +33,7 @@ export function Documents() {
   const { data: groups } = useQuery({ queryKey: ['groups'], queryFn: groupsApi.list });
 
   const [selectedCategory, setSelectedCategory] = useState<string | null>(null);
+  const [search, setSearch] = useState('');
   const [editing, setEditing] = useState<IDocument | null>(null);
   const [editTitle, setEditTitle] = useState('');
   const [editCategory, setEditCategory] = useState('');
@@ -51,9 +52,15 @@ export function Documents() {
   }, [documents]);
 
   const visibleDocs = useMemo(() => {
-    const items = selectedCategory ? (documents ?? []).filter((doc) => categoryOf(doc) === selectedCategory) : documents ?? [];
+    let items = selectedCategory ? (documents ?? []).filter((doc) => categoryOf(doc) === selectedCategory) : documents ?? [];
+    const query = search.trim().toLowerCase();
+    if (query) {
+      items = items.filter(
+        (doc) => doc.title.toLowerCase().includes(query) || categoryOf(doc).toLowerCase().includes(query),
+      );
+    }
     return [...items].sort((a, b) => new Date(b.uploaded_at).getTime() - new Date(a.uploaded_at).getTime());
-  }, [documents, selectedCategory]);
+  }, [documents, selectedCategory, search]);
 
   const removeMutation = useMutation({
     mutationFn: (id: string) => documentsApi.remove(id),
@@ -120,6 +127,14 @@ export function Documents() {
     <div>
       <PageHeading title="Documents" />
 
+      <Form.Control
+        type="search"
+        placeholder="Search documents..."
+        className="mb-3"
+        value={search}
+        onChange={(e) => setSearch(e.target.value)}
+      />
+
       <div className="d-flex gap-2 mb-3 pb-1" style={{ overflowX: 'auto' }}>
         <Button
           size="sm"
@@ -141,6 +156,8 @@ export function Documents() {
           </Button>
         ))}
       </div>
+
+      {visibleDocs.length === 0 && <p className="text-muted">No documents match your search.</p>}
 
       <div className="rounded overflow-hidden" style={{ background: '#1c1f26' }}>
         {visibleDocs.map((doc, i) => (
